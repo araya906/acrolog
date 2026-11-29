@@ -7,7 +7,7 @@ import { today, weekly, streakWeeks, totals, practice, statusOf, statusCounts, s
 import { SNAP_KEY, encodeSnap, decodeSnap, snapFromText, buildSnap, validateSnap, together, compare, sameName } from "./social.js";
 import { syncConfigured, pushSnap, pullSnaps, deleteSnap, newKey, sidFor } from "./sync.js";
 import { toItem, itemId, fetchCommunity, publishFlow, unpublishFlow, reportFlow } from "./community.js";
-import { cleanFlow } from "./flowcheck.js";
+import { cleanFlow, cleanVideo } from "./flowcheck.js";
 import { FIG_IDS } from "./catalog.js";
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -30,8 +30,12 @@ const S = {
   photos: [], // your own photos: { id, target, blob, url (object URL), added }
   practice: new Map(),
   hidden: 0,
+  videos: [], // your own video clips: { id, target, blob, name, type, size, added, url (object URL) }
   fig: { q: "", cat: "all", status: "all" },
   flowType: "all",
+  flowQ: "", // search in Flows, Log and Friends
+  logQ: "",
+  friendQ: "",
   draft: { items: [], mood: 0, editing: null },
   sheet: null,
   install: null,
@@ -80,6 +84,12 @@ const markChanged = () => {
   setSetting("changed", new Date().toISOString());
   schedulePush();
 };
+// Search: case- and accent-insensitive ("lavadora" finds "Lavadora", "plancha" finds "Plancha", "egoera" finds "Egoera").
+const fold = (v) => String(v ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const hits = (q, ...fields) => !q || fields.some((f) => fold(f).includes(q));
+const flowHit = (it, q) => hits(q, nm(it), it.tag, txt(it.desc), it.by, t("ft_" + it.type), ...stepsOf(it).map((id) => nm(S.items.get(id))));
+const myVideo = (id) => S.videos.find((v) => v.target === id);
+const MAX_VIDEO_MB = 250;
 const link = (url, text) => `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>`;
 const opt = (v, label, sel) => `<option value="${esc(v)}" ${String(v) === String(sel) ? "selected" : ""}>${esc(label)}</option>`;
 
@@ -102,7 +112,9 @@ function toast(msg) {
 
 // ---------- data ----------
 async function load() {
-  const [items, progress, sessions, refs, photos, friends] = await Promise.all(["items", "progress", "sessions", "refs", "photos", "friends"].map(all));
+  const [items, progress, sessions, refs, photos, friends, videos] = await Promise.all(["items", "progress", "sessions", "refs", "photos", "friends", "videos"].map(all));
+  S.videos.forEach((v) => URL.revokeObjectURL(v.url));
+  S.videos = videos.filter((v) => v.blob).map((v) => ({ ...v, url: URL.createObjectURL(v.blob) }));
   S.friends = friends.sort((a, b) => (b.at || "").localeCompare(a.at || ""));
   S.photos.forEach((p) => URL.revokeObjectURL(p.url));
   S.photos = photos.filter((p) => p.blob).map((p) => ({ ...p, url: URL.createObjectURL(p.blob) }))
@@ -213,7 +225,7 @@ function itemCard(it) {
   if (it.pub) sub.push(t("comm_shared"));
   if (nrefs) sub.push(t("n_refs", { n: nrefs }));
   if (pr) sub.push(t("n_practiced", { n: pr.count }));
-  if (it.video) sub.push("▶ " + t("video"));
+  if (it.video || myVideo(it.id)) sub.push("▶ " + t("video"));
   const steps = it.kind === "flow" ? stepsOf(it) : [];
   const thumb = thumbOf(it.id);
   return `<button type="button" class="item s${st(it.id)}${thumb ? " has-thumb" : ""}" data-act="open" data-id="${esc(it.id)}">
@@ -279,10 +291,10 @@ function renderFigures() {
   $("#fig-cats").innerHTML = ["all", ...CATS].map((c) => chip("cat", c, c === "all" ? t("all") : t("cat_" + c), f.cat === c)).join("");
   $("#fig-status").innerHTML = ["all", ...STATUS].map((v) => chip("status", v, v === "all" ? t("any_status") : statusName(v),
     String(f.status) === String(v), v === "all" ? "" : `<span class="dot s${v}"></span>`)).join("");
-  const q = f.q.trim().toLowerCase();
+  const q = fold(f.q.trim()).replace(/^#/, "");
   const list = sortItems(figs().filter((it) => (f.cat === "all" || it.cat === f.cat)
     && (f.status === "all" || st(it.id) === Number(f.status))
-    && (!q || nm(it).toLowerCase().includes(q) || (it.tag || "").includes(q))));
+    && hits(q, nm(it), it.tag, txt(it.desc))));
   $("#fig-list").innerHTML = list.length ? byLevel(list, S.view.figures) : noMatch("fig-clear");
   $("#fig-count").textContent = t("n_shown", { n: list.length });
   renderViewToggles();
@@ -294,7 +306,8 @@ function renderFlows() {
     c === "all" ? t("all") : c === "community" ? t("community") : t("ft_" + c), S.flowType === c)).join("");
   renderViewToggles();
   if (S.flowType === "community") return renderCommunity();
-  const list = sortItems(flows().filter((it) => S.flowType === "all" || it.type === S.flowType));
+  const q = fold(S.flowQ.trim()).replace(/^#/, "");
+  const list = sortItems(flows().filter((it) => (S.flowType === "all" || it.type === S.flowType) && flowHit(it, q)));
   $("#flow-list").innerHTML = list.length ? byLevel(list, S.view.flows) : noMatch("flow-clear");
   $("#flow-count").textContent = t("n_shown", { n: list.length });
 }
@@ -303,7 +316,8 @@ function renderFlows() {
 let commBusy = false;
 
 function renderCommunity() {
-  const list = sortItems(communityFlows());
+  const q = fold(S.flowQ.trim()).replace(/^#/, "");
+  const list = sortItems(communityFlows().filter((it) => flowHit(it, q)));
   const checked = getSetting("commChecked", "");
   $("#flow-count").textContent = list.length ? t("n_shown", { n: list.length }) : "";
   const head = `<div class="card">
@@ -316,7 +330,7 @@ function renderCommunity() {
   </div>`;
   const empty = `<div class="empty"><p>${esc(t(checked ? "comm_empty" : "comm_empty_new"))}</p>
     <button type="button" class="btn" data-act="new-flow">${esc(t("new_flow"))}</button></div>`;
-  $("#flow-list").innerHTML = head + (list.length ? byLevel(list, S.view.flows) : empty);
+  $("#flow-list").innerHTML = head + (list.length ? byLevel(list, S.view.flows) : q && communityFlows().length ? noMatch("flow-clear") : empty);
 }
 
 async function pullCommunity(force = false) {
@@ -355,30 +369,59 @@ async function ensureKey() {
   setSetting("me", S.me);
 }
 
-const commError = (e) => t({ slow_down: "comm_slow", too_many: "comm_too_many", hidden: "comm_hidden", bad_steps: "comm_bad", bad_name: "comm_bad", bad_video: "comm_bad_video" }[e?.message] || (e?.status ? "comm_err_server" : "comm_err"));
+// Known refusals get their own message; anything else shows the server's code, so a problem can be told apart
+// (404 not_found on publish = the Worker has no community flows yet; 500 server = its database misses migration 0002).
+function commError(e) {
+  const known = { slow_down: "comm_slow", too_many: "comm_too_many", hidden: "comm_hidden", bad_steps: "comm_bad", bad_name: "comm_bad", bad_video: "comm_bad_video" }[e?.message];
+  if (known) return t(known);
+  if (!e?.status) return t("comm_err");
+  if ((e.status === 404 && e.message === "not_found") || (e.status === 500 && e.message === "server")) return t("comm_not_ready", { x: `${e.status} ${e.message}` });
+  return t("comm_err_detail", { x: `${e.status} ${String(e.message).slice(0, 40)}` });
+}
 
-async function publishItem(id) {
+// ask: false when the person already chose "Share with the community" in the editor.
+async function publishItem(id, { ask = true } = {}) {
   const it = S.items.get(id);
   if (!it || it.community || it.kind !== "flow") return;
   if (!syncConfigured()) return toast(t("comm_unavailable"));
+  if (!navigator.onLine) return toast(t("comm_offline"));
   if (!S.me?.name) {
-    closeSheet();
-    goto("friends");
-    return toast(t("comm_need_name"));
+    // The author name is needed; ask for it here instead of sending the person to Friends.
+    const name = (prompt(t("comm_name_prompt"), "") || "").trim().slice(0, 40);
+    if (!name) return toast(t("comm_need_name"));
+    S.me = { ...S.me, id: S.me?.id || uid(), name };
+    setSetting("me", S.me);
+    renderFriends();
   }
   const unknown = (it.steps || []).filter((s) => !FIG_IDS.has(s));
   if (unknown.length && !confirm(t("comm_own_steps", { x: unknown.map((s) => nm(S.items.get(s))).join(", ") }))) return;
+  // Only YouTube and Instagram links can be shared (the apps can play them); others stay in your copy only.
+  let video = it.video || "";
+  try {
+    cleanVideo(video);
+  } catch {
+    if (!confirm(t("comm_video_dropped", { x: platformName(video) || video.slice(0, 40) }))) return;
+    video = "";
+  }
   let flow;
   try {
     flow = cleanFlow({ name: nm(it), desc: txt(it.desc), type: it.type, level: it.level, steps: (it.steps || []).filter((s) => FIG_IDS.has(s)),
-      video: it.video || "", tag: it.tag || "", by: S.me.name, lang: S.lang });
+      video, tag: it.tag || "", by: S.me.name, lang: S.lang });
   } catch (e) {
     return toast(commError(e));
   }
-  if (!it.pub && !confirm(t("comm_publish_confirm", { x: flow.name, by: flow.by }))) return;
+  if (ask && !it.pub && !confirm(t("comm_publish_confirm", { x: flow.name, by: flow.by }))) return;
   try {
     await ensureKey();
-    const res = await publishFlow(flow, S.me.key, it.pub || "");
+    let res;
+    try {
+      res = await publishFlow(flow, S.me.key, it.pub || "");
+    } catch (e) {
+      // Your shared copy is gone from the server (deleted by a moderator or a server reset): share it again as new.
+      if (!(it.pub && e?.status === 404)) throw e;
+      delete it.pub;
+      res = await publishFlow(flow, S.me.key, "");
+    }
     const rec = { ...it, pub: res.id || it.pub, pubAt: new Date().toISOString() };
     await put("items", rec);
     S.items.set(rec.id, rec);
@@ -488,8 +531,9 @@ function renderInbox() {
   el.hidden = !inbox.length;
   if (!inbox.length) return;
   el.innerHTML = `<h2>${esc(t("inbox_title", { n: inbox.length }))}</h2><p class="hint">${esc(t("inbox_hint"))}</p>` +
-    inbox.map((r) => `${refHtml(r, false)}<select class="attach" data-change="attach" data-ref="${esc(r.id)}">
-      <option value="">${esc(t("attach_to"))}</option>${itemOptions()}</select>`).join("");
+    inbox.map((r) => `${refHtml(r, false)}<div class="inline"><select class="attach" data-change="attach" data-ref="${esc(r.id)}" aria-label="${esc(t("attach_to"))}">
+      <option value="">${esc(t("attach_to"))}</option>${itemOptions()}</select>
+      <button type="button" class="btn small" data-act="ref-new" data-kind="flow" data-ref="${esc(r.id)}">${esc(t("inbox_new_flow"))}</button></div>`).join("");
 }
 
 // ---------- detail / editor sheet ----------
@@ -538,6 +582,10 @@ function renderSheet() {
     $("#sheet-body").innerHTML = incomingSheet(S.sheet.snap);
   } else if (type === "welcome") {
     $("#sheet-body").innerHTML = welcomeSheet();
+  } else if (type === "shared") {
+    const r = S.refs.find((x) => x.id === S.sheet.ref);
+    if (!r) return closeSheet();
+    $("#sheet-body").innerHTML = sharedSheet(r);
   } else if (type === "link") {
     $("#sheet-body").innerHTML = sheetTop(t("share_title")) + `<p class="hint">${esc(t("link_manual"))}</p>
       <textarea readonly rows="5" class="mono" data-act-select>${esc(S.sheet.url)}</textarea>`;
@@ -557,7 +605,7 @@ function itemSheet(it) {
   const steps = it.kind === "flow" ? stepsOf(it) : [];
   return sheetTop(nm(it)) + `
     <p class="hint">${esc(it.kind === "fig" ? t("cat_" + it.cat) : t("ft_" + it.type))} · ${esc(t.list("levels")[it.level])} ${dots(it.level)}</p>
-    ${it.kind === "flow" ? videoHtml(it) + galleryHtml(it) : galleryHtml(it) + videoHtml(it)}
+    ${it.kind === "flow" ? videoHtml(it) + myVideoHtml(it) + galleryHtml(it) : galleryHtml(it) + videoHtml(it) + myVideoHtml(it)}
     ${it.type === "pop" ? `<p class="alert warn" role="note"><b>⚠ ${esc(t("pop_safety_title"))}</b> ${esc(t("pop_safety"))}${it.safety ? " " + esc(txt(it.safety)) : ""}</p>` : ""}
     ${it.desc ? `<p class="desc">${esc(txt(it.desc))}</p>` : ""}
     ${it.kind === "flow" ? (steps.length ? `<ol class="steps-list">${steps.map((id) =>
@@ -587,6 +635,30 @@ function itemSheet(it) {
       ${edited ? `<button type="button" class="btn ghost small" data-act="reset-item" data-id="${esc(it.id)}">${esc(t("reset"))}</button>` : ""}
       <button type="button" class="btn danger small" data-act="del-item" data-id="${esc(it.id)}">${esc(t(seed ? "hide" : "delete"))}</button>
     </div>`}`;
+}
+
+// Your own video clip: played from the phone (a blob: URL), never uploaded.
+function myVideoHtml(it) {
+  if (it.community) return "";
+  const v = myVideo(it.id);
+  if (!v) {
+    return `<div class="my-video"><label class="btn small ghost file"><span>＋ ${esc(t("my_video_add"))}</span>
+      <input type="file" accept="video/*" data-change="add-video" data-id="${esc(it.id)}"></label></div>`;
+  }
+  return `<figure class="my-video"><video src="${esc(v.url)}" controls playsinline preload="metadata" aria-label="${esc(t("my_video"))}: ${esc(nm(it))}"></video>
+    <figcaption>${esc(t("my_video"))} · ${esc(fmtDate(v.added?.slice(0, 10)))} · ${esc(t("my_video_local"))}
+      <button type="button" class="x" data-act="del-video" data-id="${esc(it.id)}" aria-label="${esc(t("delete"))}">×</button></figcaption></figure>`;
+}
+
+// A link shared to AcroLog (Instagram, YouTube or any app → Share → AcroLog).
+function sharedSheet(r) {
+  return sheetTop(t("shared_title")) + `${refHtml(r, true)}
+    <p class="hint">${esc(t("shared_hint"))}</p>
+    <button type="button" class="btn primary wide" data-act="ref-new" data-kind="flow" data-ref="${esc(r.id)}">${esc(t("shared_new_flow"))}</button>
+    <button type="button" class="btn wide mt" data-act="ref-new" data-kind="fig" data-ref="${esc(r.id)}">${esc(t("shared_new_fig"))}</button>
+    <label class="mt"><span>${esc(t("attach_to"))}</span><select class="attach" data-change="attach" data-ref="${esc(r.id)}">
+      <option value="">—</option>${itemOptions()}</select></label>
+    <button type="button" class="btn ghost wide mt" data-act="close">${esc(t("shared_keep"))}</button>`;
 }
 
 // Photo strip: your own photos (deletable) + credited reference photos + an "Add photo" tile.
@@ -905,7 +977,10 @@ function renderFriends() {
     <label class="check mt"><input type="checkbox" id="share-sessions" ${getSetting("shareSessions", true) ? "checked" : ""}><span>${esc(t("share_sessions"))}</span></label>
     <p class="hint">${esc(t("share_what"))}</p>`;
 
-  $("#friends").innerHTML = S.friends.map((fr) => {
+  const fq = fold(S.friendQ.trim());
+  $("#friend-q").hidden = S.friends.length + S.sessions.length === 0;
+  const shown = S.friends.filter((fr) => hits(fq, fr.name, fr.alias, fr.note));
+  $("#friends").innerHTML = shown.map((fr) => {
     const tg = together(S.sessions, fr.alias || fr.name);
     const sub = [t("as_of", { d: fmtDate(fr.at.slice(0, 10)) }), tg.sessions.length ? t("n_together", { n: tg.sessions.length }) : ""].filter(Boolean);
     const old = daysAgo(fr.at) > 30;
@@ -913,7 +988,7 @@ function renderFriends() {
       <span class="item-top"><b>${esc(fr.name)}</b><span class="hint">${esc(fr.roles.map((r) => t("role_" + r)).join(" + "))}</span></span>
       <span class="item-sub">${esc(sub.join(" · "))}</span>
       <span class="item-sub">${esc(t("friend_line", { s: solidCount(fr), n: fr.stats.sessions }))}</span></button>`;
-  }).join("") || `<p class="hint">${esc(t("friends_none"))}</p>`;
+  }).join("") || `<p class="hint">${esc(t(fq && S.friends.length ? "none_match" : "friends_none"))}</p>`;
 
   const counts = new Map();
   S.sessions.forEach((s) => (s.partners || []).forEach((p) => {
@@ -924,11 +999,11 @@ function renderFriends() {
     if (s.date > c.last) c.last = s.date;
     counts.set(k.toLocaleLowerCase(), c);
   }));
-  const ps = [...counts.values()].sort((a, b) => b.n - a.n);
+  const ps = [...counts.values()].filter((p) => hits(fq, p.name)).sort((a, b) => b.n - a.n);
   $("#log-partners").innerHTML = ps.map((p) => `<button type="button" class="item" data-act="partner" data-name="${esc(p.name)}">
       <span class="item-top"><b>${esc(p.name)}</b><span class="hint">${esc(t(p.n === 1 ? "n_session" : "n_sessions", { n: p.n }))}</span></span>
       <span class="item-sub">${esc(t("last_on", { d: fmtDate(p.last) }))}</span></button>`).join("")
-    || `<p class="hint">${esc(t("no_partners"))}</p>`;
+    || `<p class="hint">${esc(t(fq && counts.size ? "none_match" : "no_partners"))}</p>`;
 }
 
 // Chips for a list of ids; entries you don't have yet (a friend's library pick) can be added with one tap.
@@ -1018,8 +1093,17 @@ function editorSheet(e) {
         <button type="button" class="x" data-act="step-move" data-i="${i}" data-d="-1" aria-label="↑" ${i ? "" : "disabled"}>↑</button>
         <button type="button" class="x" data-act="step-move" data-i="${i}" data-d="1" aria-label="↓" ${i < e.steps.length - 1 ? "" : "disabled"}>↓</button>
         <button type="button" class="x" data-act="step-del" data-i="${i}" aria-label="${esc(t("delete"))}">×</button></li>`).join("")}</ol>
-      <div class="inline"><select id="e-add">${itemOptions("", ["fig"])}</select>
+      <div class="inline"><select id="e-add" aria-label="${esc(t("steps"))}">${itemOptions("", ["fig"])}</select>
         <button type="button" class="btn small" data-act="step-add">${esc(t("add"))}</button></div></fieldset>` : ""}
+    <fieldset><legend>${esc(t("my_video"))}</legend>
+      ${e.newVideo ? `<p class="hint">${esc(t("my_video_pending", { x: e.newVideo.name || "video" }))}</p>`
+        : myVideo(e.id) ? `<p class="hint">${esc(t("my_video_have"))}</p>` : ""}
+      <label class="btn small ghost file"><span>${esc(t(e.newVideo || myVideo(e.id) ? "my_video_replace" : "my_video_add"))}</span>
+        <input type="file" accept="video/*" data-change="e-video-file"></label>
+      <p class="hint">${esc(t("my_video_hint"))}</p></fieldset>
+    ${flow && e.id.startsWith("u-") && syncConfigured() ? `<div class="sync-box">
+      <label class="check"><input type="checkbox" id="e-share" ${e.share ?? !!e.pub ? "checked" : ""}><span>${esc(t(e.pub ? "e_share_update" : "e_share"))}</span></label>
+      <p class="hint">${esc(t("e_share_hint"))}</p></div>` : ""}
     <p class="alert err" id="e-err" hidden></p>
     <button type="button" class="btn primary wide" data-act="save-item">${esc(t("save"))}</button>`;
 }
@@ -1035,6 +1119,7 @@ function readEditor() {
   e.desc = $("#e-desc").value.trim();
   const v = $("#e-video").value.trim();
   e.video = v ? findUrl(v) || "" : "";
+  if ($("#e-share")) e.share = $("#e-share").checked;
   return e;
 }
 
@@ -1057,9 +1142,46 @@ async function saveItem() {
   else rec.cat = e.cat;
   await put("items", rec);
   S.items.set(rec.id, rec);
+  if (e.fromRef) {
+    // The shared link became this item's video: it leaves the inbox.
+    await remove("refs", e.fromRef);
+    S.refs = S.refs.filter((r) => r.id !== e.fromRef);
+  }
+  if (e.newVideo) await saveVideo(rec.id, e.newVideo);
   refresh();
   openSheet({ type: "item", id: rec.id });
+  if (rec.kind === "flow" && e.share) await publishItem(rec.id, { ask: false });
 }
+
+// Your own video for a figure or flow: stored on this phone as it is (one per item; a new one replaces it).
+async function saveVideo(target, file) {
+  if (!file || !/^video\//.test(file.type || "video/")) return toast(t("my_video_bad"));
+  if (file.size > MAX_VIDEO_MB * 1024 * 1024) return toast(t("my_video_big", { n: MAX_VIDEO_MB }));
+  const old = myVideo(target);
+  const v = { id: uid(), target, blob: file, name: String(file.name || "").slice(0, 120), type: file.type || "", size: file.size, added: new Date().toISOString() };
+  try {
+    await put("videos", v);
+  } catch {
+    return toast(t("my_video_space"));
+  }
+  if (old) {
+    await remove("videos", old.id);
+    URL.revokeObjectURL(old.url);
+  }
+  S.videos = [...S.videos.filter((x) => x !== old), { ...v, url: URL.createObjectURL(file) }];
+  navigator.storage?.persist?.().catch(() => {}); // ask the browser not to clear it when space runs low
+  toast(t("my_video_saved"));
+}
+
+async function deleteVideos(target) {
+  for (const v of S.videos.filter((x) => x.target === target)) {
+    await remove("videos", v.id);
+    URL.revokeObjectURL(v.url);
+  }
+  S.videos = S.videos.filter((x) => x.target !== target);
+}
+
+const newItem = (kind, extra = {}) => ({ id: "u-" + uid(), kind, isNew: true, name: "", level: 1, cat: "lbase", type: "flow", steps: [], tag: "", ...extra });
 
 // ---------- first run ----------
 function welcomeSheet() {
@@ -1098,8 +1220,14 @@ function renderLog() {
   $("#s-title").textContent = t(d.editing ? "edit_session" : "new_session");
   const partners = [...new Set([...S.sessions.flatMap((s) => s.partners || []), ...S.friends.map((f) => f.alias || f.name)])].sort();
   $("#partners-dl").innerHTML = partners.map((p) => `<option value="${esc(p)}">`).join("");
-  $("#sessions").innerHTML = S.sessions.slice(0, 60).map(sessionCard).join("")
-    || `<div class="empty"><p>${esc(t("no_sessions_cta"))}</p><button type="button" class="btn" data-act="s-focus">${esc(t("cta_log"))}</button></div>`;
+  const q = fold(S.logQ.trim());
+  const found = q ? S.sessions.filter((s) => hits(q, s.date, fmtDate(s.date, true), s.notes, ...(s.partners || []),
+    ...(s.items || []).filter((id) => S.items.has(id)).map((id) => nm(S.items.get(id))))) : S.sessions;
+  $("#log-q").hidden = !S.sessions.length;
+  $("#log-count").textContent = q ? t("n_shown", { n: found.length }) : "";
+  $("#sessions").innerHTML = found.slice(0, q ? 200 : 60).map(sessionCard).join("")
+    || (q ? noMatch("log-clear")
+      : `<div class="empty"><p>${esc(t("no_sessions_cta"))}</p><button type="button" class="btn" data-act="s-focus">${esc(t("cta_log"))}</button></div>`);
 }
 
 function sessionCard(s) {
@@ -1382,7 +1510,13 @@ async function onClick(e) {
       return renderFigures();
     case "flow-clear":
       S.flowType = "all";
+      S.flowQ = "";
+      $("#flow-q").value = "";
       return renderFlows();
+    case "log-clear":
+      S.logQ = "";
+      $("#log-q").value = "";
+      return renderLog();
     case "welcome": return openSheet({ type: "welcome" });
     case "ob-done":
       setSetting("onboarded", true);
@@ -1459,9 +1593,20 @@ async function onClick(e) {
       return renderSheet();
     }
     case "new-fig":
-    case "new-flow": {
-      const flow = act === "new-flow";
-      return openSheet({ type: "edit", item: { id: "u-" + uid(), kind: flow ? "flow" : "fig", isNew: true, name: "", level: 1, cat: "lbase", type: "flow", steps: [], tag: "" } });
+    case "new-flow":
+      return openSheet({ type: "edit", item: newItem(act === "new-flow" ? "flow" : "fig") });
+    case "ref-new": {
+      // A shared or saved link becomes the video of a new flow (or figure).
+      const r = S.refs.find((x) => x.id === b.dataset.ref);
+      if (!r) return;
+      const kind = b.dataset.kind === "fig" ? "fig" : "flow";
+      return openSheet({ type: "edit", item: newItem(kind, { name: (r.note || "").slice(0, 60), video: r.url, fromRef: r.id }) });
+    }
+    case "del-video": {
+      if (!confirm(t("my_video_del_confirm"))) return;
+      await deleteVideos(id);
+      refresh();
+      return renderSheet();
     }
     case "edit": {
       const it = S.items.get(id);
@@ -1505,6 +1650,7 @@ async function onClick(e) {
         S.progress.delete(id);
         for (const p of myPhotos(id)) await remove("photos", p.id);
         S.photos = S.photos.filter((p) => p.target !== id);
+        await deleteVideos(id);
       }
       S.items.delete(id);
       closeSheet();
@@ -1639,12 +1785,37 @@ async function onChange(e) {
     return saveProgress(p);
   }
   if (el.dataset.change === "add-photo") return addPhoto(el);
+  if (el.dataset.change === "add-video") {
+    const file = el.files?.[0];
+    el.value = "";
+    if (!file || !S.items.has(el.dataset.id)) return;
+    await saveVideo(el.dataset.id, file);
+    refresh();
+    return renderSheet();
+  }
+  if (el.dataset.change === "e-video-file" && S.sheet?.type === "edit") {
+    const file = el.files?.[0];
+    el.value = "";
+    if (!file) return;
+    if (file.size > MAX_VIDEO_MB * 1024 * 1024) return toast(t("my_video_big", { n: MAX_VIDEO_MB }));
+    readEditor().newVideo = file;
+    return renderSheet();
+  }
+  if (el.dataset.change === "new-flow-video") {
+    const file = el.files?.[0];
+    el.value = "";
+    if (!file) return;
+    if (file.size > MAX_VIDEO_MB * 1024 * 1024) return toast(t("my_video_big", { n: MAX_VIDEO_MB }));
+    const name = String(file.name || "").replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim().slice(0, 60);
+    return openSheet({ type: "edit", item: newItem("flow", { name, newVideo: file }) });
+  }
   if (el.dataset.change === "attach" && el.value) {
     const r = S.refs.find((x) => x.id === el.dataset.ref);
     if (!r) return;
     r.target = el.value;
     await put("refs", r);
     toast(t("ref_attached", { x: nm(S.items.get(r.target)) }));
+    if (S.sheet?.type === "shared") closeSheet();
     return refresh();
   }
   if (el.id === "import" && el.files?.[0]) {
@@ -1679,7 +1850,9 @@ async function handleShare() {
   const url = findUrl(raw);
   if (!url) return;
   const note = (q.get("title") || "").trim();
-  toast(t((await addRef(url, null, note && !note.startsWith("http") ? note : "")) ? "ref_shared" : "ref_dup"));
+  const r = (await addRef(url, null, note && !note.startsWith("http") ? note : "")) || S.refs.find((x) => x.url === cleanUrl(url));
+  refresh();
+  if (r) openSheet({ type: "shared", ref: r.id });
 }
 
 // A friend's link opens the app at ./#add=<snapshot>.
@@ -1696,7 +1869,7 @@ async function init() {
   goto(incoming ? "friends" : location.hash.slice(1) || "figures");
   await handleShare();
   if (incoming) receiveSnap(incoming);
-  else if (!getSetting("onboarded", false) && !S.sessions.length && !S.progress.size) openSheet({ type: "welcome" });
+  else if (!S.sheet && !getSetting("onboarded", false) && !S.sessions.length && !S.progress.size) openSheet({ type: "welcome" });
   else setSetting("onboarded", true);
   document.addEventListener("click", onClick);
   document.addEventListener("change", onChange);
@@ -1709,6 +1882,9 @@ async function init() {
   });
   $("#acropedia-all").href = ACROPEDIA_ALL;
   window.addEventListener("hashchange", onHash);
+  $("#flow-q").addEventListener("input", (e) => { S.flowQ = e.target.value; renderFlows(); });
+  $("#log-q").addEventListener("input", (e) => { S.logQ = e.target.value; renderLog(); });
+  $("#friend-q").addEventListener("input", (e) => { S.friendQ = e.target.value; renderFriends(); });
   document.addEventListener("input", (e) => {
     if (e.target.id !== "lib-q") return;
     S.lib.q = e.target.value;
