@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#1d2b3a">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://i.ytimg.com; connect-src 'self' https://*.workers.dev; font-src 'self'; media-src 'none'; object-src 'none'; frame-src https://www.instagram.com https://www.youtube-nocookie.com; base-uri 'none'; form-action 'none'; manifest-src 'self'; worker-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://i.ytimg.com; connect-src 'self' https://*.workers.dev; font-src 'self'; media-src blob:; object-src 'none'; frame-src https://www.instagram.com https://www.youtube-nocookie.com; base-uri 'none'; form-action 'none'; manifest-src 'self'; worker-src 'self'">
   <title>AcroLog</title>
   <meta name="description" content="Track your acroyoga progress: figures, flows and practice sessions, with Instagram references. No accounts: your data stays on your phone.">
   <link rel="manifest" href="manifest.webmanifest">
@@ -24,21 +24,26 @@
     <!-- 1. Figures -->
     <section id="tab-figures" class="tab" data-tab="figures">
       <div class="card inbox" id="inbox" hidden></div>
+      <button type="button" class="btn primary wide new-top" data-act="new-fig" data-i18n="new_fig"></button>
       <input id="fig-q" type="search" autocomplete="off" data-i18n-ph="search_ph" data-i18n-aria="search_ph">
       <div class="filters" id="fig-cats"></div>
       <div class="filters" id="fig-status"></div>
       <div class="list-head"><p class="hint" id="fig-count" aria-live="polite"></p><div class="viewtog" data-view="figures"></div></div>
       <div id="fig-list"></div>
-      <button type="button" class="btn wide" data-act="new-fig" data-i18n="new_fig"></button>
     </section>
 
     <!-- 2. Flows -->
     <section id="tab-flows" class="tab" data-tab="flows" hidden>
       <p class="hint" data-i18n="flows_intro"></p>
+      <div class="row new-row">
+        <button type="button" class="btn primary" data-act="new-flow" data-i18n="new_flow"></button>
+        <label class="btn file"><span data-i18n="new_flow_video"></span><input type="file" accept="video/*" data-change="new-flow-video"></label>
+      </div>
+      <p class="hint" data-i18n="new_flow_video_hint"></p>
+      <input id="flow-q" type="search" autocomplete="off" data-i18n-ph="search_flows_ph" data-i18n-aria="search_flows_ph">
       <div class="filters" id="flow-types"></div>
       <div class="list-head"><p class="hint" id="flow-count" aria-live="polite"></p><div class="viewtog" data-view="flows"></div></div>
       <div id="flow-list"></div>
-      <button type="button" class="btn wide" data-act="new-flow" data-i18n="new_flow"></button>
       <div class="card mt">
         <h2 data-i18n="lib_title"></h2>
         <p class="hint" data-i18n="lib_text"></p>
@@ -73,6 +78,8 @@
         <button type="button" class="btn ghost wide mt" id="s-cancel" data-act="s-cancel" data-i18n="cancel" hidden></button>
       </form>
       <h2 data-i18n="history"></h2>
+      <input id="log-q" type="search" autocomplete="off" data-i18n-ph="search_log_ph" data-i18n-aria="search_log_ph">
+      <p class="hint" id="log-count" aria-live="polite"></p>
       <div id="sessions"></div>
     </section>
 
@@ -92,6 +99,7 @@
     <!-- 5. Friends (sharing without a server) -->
     <section id="tab-friends" class="tab" data-tab="friends" hidden>
       <div class="card" id="me-card"></div>
+      <input id="friend-q" type="search" autocomplete="off" data-i18n-ph="search_friends_ph" data-i18n-aria="search_friends_ph">
       <div class="card">
         <h2 data-i18n="friends_title"></h2>
         <div class="items" id="friends"></div>
