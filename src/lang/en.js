@@ -357,5 +357,6 @@ export default {
   comm_name_prompt: "Your name, shown as the author of the flow:",
   comm_video_dropped: "Only YouTube and Instagram links can be shared, so the video link ({x}) will be left out of the shared copy. Continue?",
   comm_not_ready: "The sync server doesn't accept community flows yet ({x}): it needs updating (see server/README.md).",
+  comm_local: "Sharing works only in the published app (https://araya906.github.io/acrolog/): the server doesn't accept requests from a local copy.",
   comm_err_detail: "The server refused it ({x}). Try again later."
 };

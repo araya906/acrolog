@@ -358,5 +358,6 @@ export default {
   comm_name_prompt: "Zure izena, fluxuaren egile gisa agertuko dena:",
   comm_video_dropped: "YouTube eta Instagram estekak bakarrik parteka daitezke; beraz, bideo-esteka ({x}) ez da kopia partekatuan joango. Jarraitu?",
   comm_not_ready: "Sinkronizazio-zerbitzariak oraindik ez ditu komunitateko fluxuak onartzen ({x}): eguneratu egin behar da (ikus server/README.md).",
+  comm_local: "Partekatzeak argitaratutako aplikazioan bakarrik dabil (https://araya906.github.io/acrolog/): zerbitzariak ez du kopia lokal batetik datorren eskaerarik onartzen.",
   comm_err_detail: "Zerbitzariak ukatu egin du ({x}). Saiatu berriro geroago."
 };

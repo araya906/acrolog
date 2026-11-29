@@ -357,5 +357,6 @@ export default {
   comm_name_prompt: "Tu nombre, que aparecerá como autor del flow:",
   comm_video_dropped: "Solo se pueden compartir enlaces de YouTube e Instagram, así que el enlace del vídeo ({x}) no irá en la copia compartida. ¿Continuar?",
   comm_not_ready: "El servidor de sincronización aún no acepta flows de la comunidad ({x}): hay que actualizarlo (ver server/README.md).",
+  comm_local: "Compartir solo funciona en la app publicada (https://araya906.github.io/acrolog/): el servidor no acepta peticiones desde una copia local.",
   comm_err_detail: "El servidor lo rechazó ({x}). Inténtalo más tarde."
 };

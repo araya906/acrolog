@@ -5,7 +5,7 @@ import { videoInfo, platformName, shrinkImage } from "./media.js";
 import { all, put, remove, clearAll, exportAll, importAll, getSetting, setSetting } from "./store.js";
 import { today, weekly, streakWeeks, totals, practice, statusOf, statusCounts, suggestions, findUrl, igInfo, tagUrl } from "./stats.js";
 import { SNAP_KEY, encodeSnap, decodeSnap, snapFromText, buildSnap, validateSnap, together, compare, sameName } from "./social.js";
-import { syncConfigured, pushSnap, pullSnaps, deleteSnap, newKey, sidFor } from "./sync.js";
+import { syncConfigured, syncUrl, pushSnap, pullSnaps, deleteSnap, newKey, sidFor } from "./sync.js";
 import { toItem, itemId, fetchCommunity, publishFlow, unpublishFlow, reportFlow } from "./community.js";
 import { cleanFlow, cleanVideo } from "./flowcheck.js";
 import { FIG_IDS } from "./catalog.js";
@@ -374,7 +374,8 @@ async function ensureKey() {
 function commError(e) {
   const known = { slow_down: "comm_slow", too_many: "comm_too_many", hidden: "comm_hidden", bad_steps: "comm_bad", bad_name: "comm_bad", bad_video: "comm_bad_video" }[e?.message];
   if (known) return t(known);
-  if (!e?.status) return t("comm_err");
+  // From a local copy (http://localhost…) the live server refuses the request (CORS), which looks like no connection.
+  if (!e?.status) return t(location.protocol === "http:" && !/^(127\.0\.0\.1|localhost)$/.test(new URL(syncUrl()).hostname) ? "comm_local" : "comm_err");
   if ((e.status === 404 && e.message === "not_found") || (e.status === 500 && e.message === "server")) return t("comm_not_ready", { x: `${e.status} ${e.message}` });
   return t("comm_err_detail", { x: `${e.status} ${String(e.message).slice(0, 40)}` });
 }
