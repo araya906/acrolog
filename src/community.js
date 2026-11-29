@@ -1,4 +1,4 @@
-// Community flows: flows other AcroLog users published, served by the sync Worker (server/flows.js).
+// Community flows and figures: what other AcroLog users published, served by the sync Worker (server/flows.js).
 // Downloading sends nothing about you. Publishing sends only the flow (name, description, type, level, steps, video
 // link, hashtag) and your profile name, signed with your sync key so only you can change or remove it.
 // Everything received goes through cleanListed (src/flowcheck.js) and is escaped when rendered.
@@ -8,11 +8,13 @@ import { cleanFlow, cleanListed, CID_RE } from "./flowcheck.js";
 export const ITEM_PREFIX = "c-";
 export const itemId = (cid) => ITEM_PREFIX + cid;
 
-// A listed flow → an item the app can show and track (kind "flow", community: true).
+// A listed flow or figure → an item the app can show and track (kind "flow" or "fig", community: true).
 export function toItem(f) {
+  const fig = f.kind === "fig";
   return {
-    id: itemId(f.id), cid: f.id, kind: "flow", community: true,
-    name: f.name, desc: f.desc, type: f.type, level: f.level, steps: f.steps, tag: f.tag, by: f.by, lang: f.lang,
+    id: itemId(f.id), cid: f.id, kind: fig ? "fig" : "flow", community: true,
+    name: f.name, desc: f.desc, level: f.level, tag: f.tag, by: f.by, lang: f.lang,
+    ...(fig ? { cat: f.cat } : { type: f.type, steps: f.steps }),
     ...(f.video && { video: f.video }), created: f.created, updated: f.updated
   };
 }

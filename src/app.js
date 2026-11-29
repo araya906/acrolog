@@ -54,11 +54,12 @@ const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString
 // Text that may be translated ({ en, es, eu }) or plain.
 const txt = (v) => (!v ? "" : typeof v === "string" ? v : v[S.lang] || v.en || "");
 const nm = (it) => (!it ? "?" : typeof it.name === "string" ? it.name : it.name[S.lang] || it.name.en);
-const figs = () => [...S.items.values()].filter((i) => i.kind === "fig");
+const figs = () => [...S.items.values()].filter((i) => i.kind === "fig" && tracked(i));
 // Community flows count as yours (lists, log, progress, stats) once you track them: a status, a goal or a session.
 const tracked = (it) => !it.community || S.progress.has(it.id) || S.practice.has(it.id);
 const flows = () => [...S.items.values()].filter((i) => i.kind === "flow" && tracked(i));
-const communityFlows = () => [...S.items.values()].filter((i) => i.community);
+// Downloaded community items (flows and figures; kind narrows it).
+const communityItems = (kind) => [...S.items.values()].filter((i) => i.community && (!kind || i.kind === kind));
 const prog = (id) => ({ id, base: 0, flyer: 0, notes: "", fav: false, ...S.progress.get(id) });
 const st = (id) => statusOf(S.progress.get(id), S.roles);
 const sortItems = (list) => list.sort((a, b) => a.level - b.level || nm(a).localeCompare(nm(b), S.lang));
@@ -323,49 +324,55 @@ const noMatch = (act) => `<div class="empty"><p>${esc(t("none_match"))}</p><butt
 
 function renderFigures() {
   const f = S.fig;
-  $("#fig-cats").innerHTML = ["all", ...CATS].map((c) => chip("cat", c, c === "all" ? t("all") : t("cat_" + c), f.cat === c)).join("");
+  $("#fig-cats").innerHTML = ["all", ...CATS, "community"].map((c) => chip("cat", c,
+    c === "all" ? t("all") : c === "community" ? t("community") : t("cat_" + c), f.cat === c)).join("");
   $("#fig-status").innerHTML = ["all", ...STATUS].map((v) => chip("status", v, v === "all" ? t("any_status") : statusName(v),
     String(f.status) === String(v), v === "all" ? "" : `<span class="dot s${v}"></span>`)).join("");
+  renderViewToggles();
+  renderInbox();
+  if (f.cat === "community") return renderCommunity("fig");
   const q = fold(f.q.trim()).replace(/^#/, "");
   const list = sortItems(figs().filter((it) => (f.cat === "all" || it.cat === f.cat)
     && (f.status === "all" || st(it.id) === Number(f.status))
     && hits(q, nm(it), it.tag, txt(it.desc))));
   $("#fig-list").innerHTML = list.length ? byLevel(list, S.view.figures) : noMatch("fig-clear");
   $("#fig-count").textContent = t("n_shown", { n: list.length });
-  renderViewToggles();
-  renderInbox();
 }
 
 function renderFlows() {
   $("#flow-types").innerHTML = ["all", ...FLOW_TYPES, "community"].map((c) => chip("ftype", c,
     c === "all" ? t("all") : c === "community" ? t("community") : t("ft_" + c), S.flowType === c)).join("");
   renderViewToggles();
-  if (S.flowType === "community") return renderCommunity();
+  if (S.flowType === "community") return renderCommunity("flow");
   const q = fold(S.flowQ.trim()).replace(/^#/, "");
   const list = sortItems(flows().filter((it) => (S.flowType === "all" || it.type === S.flowType) && flowHit(it, q)));
   $("#flow-list").innerHTML = list.length ? byLevel(list, S.view.flows) : noMatch("flow-clear");
   $("#flow-count").textContent = t("n_shown", { n: list.length });
 }
 
-// ---------- community flows (optional; server/flows.js) ----------
+// ---------- community flows and figures (optional; server/flows.js) ----------
 let commBusy = false;
 
-function renderCommunity() {
-  const q = fold(S.flowQ.trim()).replace(/^#/, "");
-  const list = sortItems(communityFlows().filter((it) => flowHit(it, q)));
+// kind "flow" (Flows → Community) or "fig" (Figures → Community).
+function renderCommunity(kind) {
+  const fig = kind === "fig";
+  const q = fold((fig ? S.fig.q : S.flowQ).trim()).replace(/^#/, "");
+  const mine = communityItems(kind);
+  const list = sortItems(mine.filter((it) => (fig ? hits(q, nm(it), it.tag, txt(it.desc), it.by) : flowHit(it, q))));
   const checked = getSetting("commChecked", "");
-  $("#flow-count").textContent = list.length ? t("n_shown", { n: list.length }) : "";
+  $(fig ? "#fig-count" : "#flow-count").textContent = list.length ? t("n_shown", { n: list.length }) : "";
   const head = `<div class="card">
-    <h2>${esc(t("comm_title"))}</h2>
-    <p class="hint">${esc(t("comm_intro"))}</p>
+    <h2>${esc(t(fig ? "comm_title_figs" : "comm_title"))}</h2>
+    <p class="hint">${esc(t(fig ? "comm_intro_figs" : "comm_intro"))}</p>
     ${syncConfigured() ? `<button type="button" class="btn primary wide" data-act="comm-get" ${commBusy ? "disabled aria-busy=\"true\"" : ""}>${esc(t(commBusy ? "comm_checking" : checked ? "comm_refresh" : "comm_get"))}</button>
       <p class="hint" aria-live="polite">${esc(checked ? t("comm_checked", { d: new Date(checked).toLocaleString(S.lang, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) }) : t("comm_never"))}</p>
       ${checked ? `<label class="check"><input type="checkbox" id="comm-auto" ${getSetting("commAuto", false) ? "checked" : ""}><span>${esc(t("comm_auto"))}</span></label>` : ""}`
     : `<p class="alert warn">${esc(t("comm_unavailable"))}</p>`}
   </div>`;
-  const empty = `<div class="empty"><p>${esc(t(checked ? "comm_empty" : "comm_empty_new"))}</p>
-    <button type="button" class="btn" data-act="new-flow">${esc(t("new_flow"))}</button></div>`;
-  $("#flow-list").innerHTML = head + (list.length ? byLevel(list, S.view.flows) : q && communityFlows().length ? noMatch("flow-clear") : empty);
+  const empty = `<div class="empty"><p>${esc(t(checked ? (fig ? "comm_empty_figs" : "comm_empty") : "comm_empty_new"))}</p>
+    <button type="button" class="btn" data-act="${fig ? "new-fig" : "new-flow"}">${esc(t(fig ? "new_fig" : "new_flow"))}</button></div>`;
+  $(fig ? "#fig-list" : "#flow-list").innerHTML = head + (list.length ? byLevel(list, S.view[fig ? "figures" : "flows"])
+    : q && mine.length ? noMatch(fig ? "fig-clear" : "flow-clear") : empty);
 }
 
 async function pullCommunity(force = false) {
@@ -373,11 +380,21 @@ async function pullCommunity(force = false) {
   if (!navigator.onLine) return force ? toast(t("comm_offline")) : undefined;
   commBusy = true;
   if (S.flowType === "community") renderFlows();
+  if (S.fig.cat === "community") renderFigures();
   try {
-    const before = new Set(communityFlows().map((i) => i.id));
+    const before = new Set(communityItems().map((i) => i.id));
+    // Apps from before shared figures skipped them while moving their cursor on: download everything once again.
+    if (getSetting("commCursorV", 1) < 2) setSetting("commCursor", null);
+    const full = !getSetting("commCursor", null);
     const { live, gone, cursor } = await fetchCommunity(getSetting("commCursor", null));
+    if (full) {
+      // A full download lists live items only: drop cached ones that are no longer there.
+      const keep = new Set(live.map((f) => itemId(f.id)));
+      for (const c of await all("community")) if (!keep.has(c.id)) await remove("community", c.id);
+    }
     if (live.length) await put("community", live.map(toItem));
     for (const cid of gone) await remove("community", itemId(cid));
+    setSetting("commCursorV", 2);
     setSetting("commCursor", cursor);
     setSetting("commChecked", new Date().toISOString());
     if (force && !getSetting("commAutoSet", false)) {
@@ -385,7 +402,7 @@ async function pullCommunity(force = false) {
       setSetting("commAutoSet", true);
     }
     await loadCommunity();
-    const added = communityFlows().filter((i) => !before.has(i.id)).length;
+    const added = communityItems().filter((i) => !before.has(i.id)).length;
     if (force || added) toast(added ? t("comm_new", { n: added }) : live.length || gone.length ? t("comm_updated") : t("comm_nothing"));
   } catch {
     if (force) toast(t("comm_err"));
@@ -418,7 +435,8 @@ function commError(e) {
 // ask: false when the person already chose "Share with the community" in the editor.
 async function publishItem(id, { ask = true } = {}) {
   const it = S.items.get(id);
-  if (!it || it.community || it.kind !== "flow") return;
+  if (!it || it.community || !["flow", "fig"].includes(it.kind)) return;
+  const fig = it.kind === "fig";
   if (!syncConfigured()) return toast(t("comm_unavailable"));
   if (!navigator.onLine) return toast(t("comm_offline"));
   if (!S.me?.name) {
@@ -441,12 +459,13 @@ async function publishItem(id, { ask = true } = {}) {
   }
   let flow;
   try {
-    flow = cleanFlow({ name: nm(it), desc: txt(it.desc), type: it.type, level: it.level, steps: (it.steps || []).filter((s) => FIG_IDS.has(s)),
-      video, tag: it.tag || "", by: S.me.name, lang: S.lang });
+    const base = { name: nm(it), desc: txt(it.desc), level: it.level, video, tag: it.tag || "", by: S.me.name, lang: S.lang };
+    flow = cleanFlow(fig ? { ...base, kind: "fig", cat: it.cat }
+      : { ...base, type: it.type, steps: (it.steps || []).filter((s) => FIG_IDS.has(s)) });
   } catch (e) {
     return toast(commError(e));
   }
-  if (ask && !it.pub && !confirm(t("comm_publish_confirm", { x: flow.name, by: flow.by }))) return;
+  if (ask && !it.pub && !confirm(t(fig ? "comm_publish_confirm_fig" : "comm_publish_confirm", { x: flow.name, by: flow.by }))) return;
   try {
     await ensureKey();
     let res;
@@ -511,33 +530,36 @@ async function reportItem(id) {
   toast(t("comm_reported"));
 }
 
-// A community flow copied into your own flows, to edit it your way.
+// A community flow or figure copied into your own, to edit it your way.
 async function copyItem(id) {
   const it = S.items.get(id);
   if (!it) return;
-  const rec = { id: "u-" + uid(), kind: "flow", name: nm(it), type: it.type, level: it.level, steps: [...(it.steps || [])], tag: it.tag || "",
-    desc: txt(it.desc), updated: new Date().toISOString(), ...(it.video && { video: it.video }) };
+  const fig = it.kind === "fig";
+  const rec = { id: "u-" + uid(), kind: fig ? "fig" : "flow", name: nm(it), level: it.level, tag: it.tag || "",
+    desc: txt(it.desc), updated: new Date().toISOString(), ...(it.video && { video: it.video }),
+    ...(fig ? { cat: it.cat } : { type: it.type, steps: [...(it.steps || [])] }) };
   await put("items", rec);
   S.items.set(rec.id, rec);
   refresh();
   openSheet({ type: "item", id: rec.id });
-  toast(t("comm_copied"));
+  toast(t(fig ? "comm_copied_fig" : "comm_copied"));
 }
 
 function communityBox(it) {
   if (it.community) {
     return `<div class="sync-box"><p class="hint">${esc(t("comm_by_long", { x: it.by || "?", d: fmtDate(new Date(it.updated).toISOString().slice(0, 10)) }))}</p>
       <p class="hint">${esc(t("comm_check_steps"))}</p>
-      <div class="row"><button type="button" class="btn small" data-act="comm-copy" data-id="${esc(it.id)}">${esc(t("comm_copy"))}</button>
+      <div class="row"><button type="button" class="btn small" data-act="comm-copy" data-id="${esc(it.id)}">${esc(t(it.kind === "fig" ? "comm_copy_fig" : "comm_copy"))}</button>
       <button type="button" class="btn small danger" data-act="comm-report" data-id="${esc(it.id)}">${esc(t("comm_report"))}</button></div></div>`;
   }
-  if (it.kind !== "flow" || !it.id.startsWith("u-") || !syncConfigured()) return "";
+  if (!["flow", "fig"].includes(it.kind) || !it.id.startsWith("u-") || !syncConfigured()) return "";
+  const title = t(it.kind === "fig" ? "comm_title_figs" : "comm_title");
   if (!it.pub) {
-    return `<div class="sync-box"><h3>${esc(t("comm_title"))}</h3><p class="hint">${esc(t("comm_share_hint"))}</p>
+    return `<div class="sync-box"><h3>${esc(title)}</h3><p class="hint">${esc(t("comm_share_hint"))}</p>
       <button type="button" class="btn small" data-act="comm-publish" data-id="${esc(it.id)}">${esc(t("comm_share"))}</button></div>`;
   }
   const stale = (it.updated || "") > (it.pubAt || "");
-  return `<div class="sync-box"><h3>${esc(t("comm_title"))}</h3>
+  return `<div class="sync-box"><h3>${esc(title)}</h3>
     <p class="hint">${esc(t("comm_shared_on", { d: fmtDate(it.pubAt.slice(0, 10)) }))}</p>
     ${stale ? `<p class="alert warn">${esc(t("comm_stale"))}</p>` : ""}
     <div class="row">${stale ? `<button type="button" class="btn small primary" data-act="comm-publish" data-id="${esc(it.id)}">${esc(t("comm_update"))}</button>` : ""}
@@ -1145,9 +1167,9 @@ function editorSheet(e) {
       <label class="btn small ghost file"><span>＋ ${esc(t("my_media_add"))}</span>
         <input type="file" accept="image/*,video/*" data-change="e-media-file"></label>
       <p class="hint">${esc(t("my_media_hint"))}</p></fieldset>
-    ${flow && e.id.startsWith("u-") && syncConfigured() ? `<div class="sync-box">
+    ${e.id.startsWith("u-") && syncConfigured() ? `<div class="sync-box">
       <label class="check"><input type="checkbox" id="e-share" ${e.share ?? !!e.pub ? "checked" : ""}><span>${esc(t(e.pub ? "e_share_update" : "e_share"))}</span></label>
-      <p class="hint">${esc(t("e_share_hint"))}</p></div>` : ""}
+      <p class="hint">${esc(t(flow ? "e_share_hint" : "e_share_hint_fig"))}</p></div>` : ""}
     <p class="alert err" id="e-err" hidden></p>
     <button type="button" class="btn primary wide" data-act="save-item">${esc(t("save"))}</button>`;
 }
@@ -1196,7 +1218,7 @@ async function saveItem() {
   if (e.newPhotoUrl) URL.revokeObjectURL(e.newPhotoUrl);
   refresh();
   openSheet({ type: "item", id: rec.id });
-  if (rec.kind === "flow" && e.share) await publishItem(rec.id, { ask: false });
+  if (e.share) await publishItem(rec.id, { ask: false });
 }
 
 // Your own video for a figure or flow: stored on this phone as it is (one per item; a new one replaces it).
