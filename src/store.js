@@ -2,10 +2,11 @@
 const DB = "acro-log";
 import { blobToDataUrl, dataUrlToBlob } from "./media.js";
 
-const VER = 4; // 2: "photos" store (your own photos of a figure, as image blobs). 3: "friends" (snapshots friends shared)
+const VER = 5; // 2: "photos" store (your own photos of a figure, as image blobs). 3: "friends" (snapshots friends shared)
 // 4: "community" (downloaded community flows; a cache, so it is not part of backups)
+// 5: "videos" (your own video clips of a flow or figure, as blobs; too big for the JSON backup, never uploaded)
 export const STORES = ["items", "progress", "sessions", "refs", "photos", "friends"];
-const ALL = [...STORES, "community"];
+const ALL = [...STORES, "community", "videos"];
 let dbp = null;
 const mem = Object.fromEntries(ALL.map((s) => [s, new Map()]));
 
