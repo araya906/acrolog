@@ -29,11 +29,20 @@ no build step, vanilla ES modules, IndexedDB on the device, no server, works off
   time they check. Only the flow (built-in figures as steps) and your name are shared, signed with your sync key so only
   you can update or unpublish it. Report anything wrong or unsafe: a flow is hidden after reports from several people.
   Needs the sync Worker (see [server/README.md](server/README.md)); downloading sends nothing about you, and the app checks
-  on start only after you asked for community flows once (a setting you can turn off).
+  on start only after you asked for community flows once (a setting you can turn off). The flow editor has a
+  *Share with the community when I save* tick box (off by default), so you choose per flow whether it is uploaded.
+- **Roadmap**: groups with shared progress and comments, sharing own videos: see [docs/ROADMAP.md](docs/ROADMAP.md).
 - **Easy to use**: a short welcome on first run (language, roles, how tracking works), a **list / grid** switch on
   Figures and Flows (grid cards show the photo, the YouTube frame if thumbnails are on, or a generated icon; remembered per
   tab), a quick **+ Log** button, minute presets and *Same as last time* in the log, empty states that say what to do
   next, 44 px touch targets, visible focus rings and AA-contrast status colours in light and dark mode.
+- **Search everywhere**: Figures, Flows (names, steps, #hashtags, descriptions, community authors), Log (partners,
+  figures, notes, dates) and Friends; accent- and case-insensitive.
+- **Your own videos**: add a clip from your gallery or camera to any figure or flow, or start a flow from it
+  (Flows → *+ New flow from my video*). Stored as it is on the phone (IndexedDB, up to 250 MB a clip), played with the
+  built-in player, never uploaded and not part of the JSON backup.
+- **Share links into the app**: on Android, Instagram, YouTube or any app → Share → AcroLog opens *Link received*:
+  make it a new flow or figure (the link becomes its video), attach it to one you have, or keep it for later.
 - **Log**: practice sessions with date, minutes, partners, what you practised, how it went and notes.
   "+ Practised today" on any figure adds it to today's session.
 - **Progress**: sessions, hours, weekly streak, sessions per week, status per role, solid figures by level,
