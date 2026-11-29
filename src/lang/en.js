@@ -347,11 +347,9 @@ export default {
   shared_keep: "Keep it to sort later",
   my_video: "Your video",
   my_video_add: "Add your own video",
-  my_video_replace: "Replace your video",
   my_video_have: "This one has a video of yours.",
   my_video_pending: "Will be saved: {x}",
   my_video_local: "only on this phone",
-  my_video_hint: "Kept only on this phone: never uploaded, not in backups, not sent to friends or the community.",
   my_video_saved: "Video saved on this phone",
   my_video_big: "That video is too big (max {n} MB). Trim it or record a shorter clip.",
   my_video_bad: "That file is not a video.",
@@ -364,5 +362,12 @@ export default {
   comm_video_dropped: "Only YouTube and Instagram links can be shared, so the video link ({x}) will be left out of the shared copy. Continue?",
   comm_not_ready: "The sync server doesn't accept community flows yet ({x}): it needs updating (see server/README.md).",
   comm_local: "Sharing works only in the published app (https://araya906.github.io/acrolog/): the server doesn't accept requests from a local copy.",
-  comm_err_detail: "The server refused it ({x}). Try again later."
+  comm_err_detail: "The server refused it ({x}). Try again later.",
+  new_fig_media: "+ New figure from my photo or video",
+  new_media_hint: "Pick a photo or clip from your gallery, or take one. It stays on this phone.",
+  my_media: "Your photo or video",
+  my_media_add: "Add a photo or video",
+  my_media_hint: "Photos are shrunk to 1280 px; videos are kept as they are (max 250 MB). Both stay only on this phone: never uploaded, not shared with friends or the community.",
+  my_photos_have: "Your photos here: {n}",
+  media_bad: "Pick a photo or a video."
 };
