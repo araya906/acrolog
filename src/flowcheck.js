@@ -1,7 +1,9 @@
-// Community flows: the one validator shared by the app (src/community.js) and the sync Worker (server/worker.js,
-// which bundles this file). Everything in a community flow was written by someone else: keep only well-formed,
+// Community flows and figures: the one validator shared by the app (src/community.js) and the sync Worker
+// (server/worker.js, which bundles this file). Everything shared was written by someone else: keep only well-formed,
 // bounded values. Pure: no DOM, no storage, no network.
-import { FIG_IDS, FLOW_TYPES, LEVELS } from "./catalog.js";
+// A shared item is a flow (type + steps, as before; no "kind" field, so older apps keep working) or, since 2026-11-29,
+// a figure: { kind: "fig", cat, ... } with no steps. Older apps can't read a figure (no type) and simply skip it.
+import { FIG_IDS, FLOW_TYPES, LEVELS, CATS } from "./catalog.js";
 
 export const LIMITS = { body: 4096, name: 60, desc: 600, by: 40, tag: 40, steps: 30, video: 200 };
 export const CID_RE = /^c[0-9a-f]{15}$/; // community flow id (made by the server)
@@ -32,6 +34,8 @@ export function cleanFlow(o, { dropUnknown = false } = {}) {
   if (!o || typeof o !== "object" || Array.isArray(o)) throw new Error("bad_flow");
   const name = line(o.name, LIMITS.name);
   if (name.length < 2) throw new Error("bad_name");
+  if (o.kind !== undefined && o.kind !== "fig" && o.kind !== "flow") throw new Error("bad_kind");
+  if (o.kind === "fig") return cleanFig(o, name);
   const type = FLOW_TYPES.includes(o.type) ? o.type : "";
   if (!type) throw new Error("bad_type");
   const level = Number(o.level);
@@ -44,15 +48,26 @@ export function cleanFlow(o, { dropUnknown = false } = {}) {
     if (typeof id === "string" && FIG_IDS.has(id)) steps.push(id);
     else if (!dropUnknown) throw new Error("bad_steps");
   }
-  const tag = line(o.tag, LIMITS.tag).replace(/^#/, "").replace(/[^\p{L}\p{N}_]/gu, "").toLowerCase();
-  return {
-    name, type, level, steps, tag,
-    desc: para(o.desc, LIMITS.desc),
-    video: cleanVideo(o.video),
-    by: line(o.by, LIMITS.by),
-    lang: LANG_RE.test(o.lang || "") ? o.lang : ""
-  };
+  return { name, type, level, steps, ...common(o) };
 }
+
+// A shared figure: category instead of type, no steps.
+function cleanFig(o, name) {
+  const cat = CATS.includes(o.cat) ? o.cat : "";
+  if (!cat) throw new Error("bad_cat");
+  const level = Number(o.level);
+  if (!LEVELS.includes(level)) throw new Error("bad_level");
+  if (o.steps !== undefined && !(Array.isArray(o.steps) && !o.steps.length)) throw new Error("bad_steps");
+  return { kind: "fig", name, cat, level, ...common(o) };
+}
+
+const common = (o) => ({
+  tag: line(o.tag, LIMITS.tag).replace(/^#/, "").replace(/[^\p{L}\p{N}_]/gu, "").toLowerCase(),
+  desc: para(o.desc, LIMITS.desc),
+  video: cleanVideo(o.video),
+  by: line(o.by, LIMITS.by),
+  lang: LANG_RE.test(o.lang || "") ? o.lang : ""
+});
 
 // Largest time a Date can hold (ms): above it, new Date(t).toISOString() throws.
 const MAX_TIME = 8.64e15;

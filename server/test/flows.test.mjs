@@ -115,3 +115,30 @@ test("paging cursor", async () => {
   const l = await call(`/v1/flows?since=0&after=nope`);
   assert.equal(l.status, 400);
 });
+
+test("figures: publish, validate, read back, older-app shape", async () => {
+  const D = rnd();
+  const fig = { kind: "fig", name: "My <i>figure</i>", cat: "standing", level: 2, desc: "Base on knees", tag: "#MyFig", video: "https://youtu.be/OooDR1XrtUI", by: "Ane", lang: "es" };
+  const bad = async (patch, err) => {
+    const r = await call("/v1/flows", { method: "POST", key: D, body: { ...fig, ...patch } });
+    assert.equal(r.status, 400, JSON.stringify(r.body));
+    assert.equal(r.body.error, err);
+  };
+  await bad({ cat: "dance" }, "bad_cat");
+  await bad({ steps: ["front-bird"] }, "bad_steps");
+  await bad({ kind: "other" }, "bad_kind");
+  await bad({ level: 0 }, "bad_level");
+  const before = Date.now() - 5000;
+  const r = await call("/v1/flows", { method: "POST", key: D, body: fig });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const l = await call(`/v1/flows?since=${before}`);
+  const f = l.body.flows.find((x) => x.id === r.body.id);
+  assert.equal(f.kind, "fig");
+  assert.equal(f.cat, "standing");
+  assert.equal(f.type, undefined); // older apps need a type, so they skip shared figures
+  assert.equal(f.steps, undefined);
+  assert.equal(f.tag, "myfig");
+  await sleep(1600);
+  assert.equal((await call(`/v1/flows/${r.body.id}`, { method: "PUT", key: D, body: { ...fig, name: "Renamed fig" } })).status, 200);
+  assert.equal((await call(`/v1/flows/${r.body.id}`, { method: "DELETE", key: D })).body.ok, true);
+});

@@ -24,8 +24,9 @@ no build step, vanilla ES modules, IndexedDB on the device, no server, works off
   [server/README.md](server/README.md)) and its address in `src/config.js`, each person can turn on *Keep friends updated
   automatically*. Progress then uploads a few seconds after each change, and friends' updates arrive when the app opens,
   with no links to resend. Off by default; turning it off deletes your copy from the server. Backups carry your profile.
-- **Community flows (optional)**: publish a flow you created (open it → *Share with the community*) and anyone can get
-  it in Flows → **Community**, where it can be tracked like any other flow; updates and removals reach everyone the next
+- **Community flows and figures (optional)**: publish a flow or figure you created (open it → *Share with the community*,
+  or tick it in the editor) and anyone can get it in Flows → **Community** or Figures → **Community**, where it can be
+  tracked like any other (your photos and videos are never uploaded); updates and removals reach everyone the next
   time they check. Only the flow (built-in figures as steps) and your name are shared, signed with your sync key so only
   you can update or unpublish it. Report anything wrong or unsafe: a flow is hidden after reports from several people.
   Needs the sync Worker (see [server/README.md](server/README.md)); downloading sends nothing about you, and the app checks

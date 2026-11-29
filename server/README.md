@@ -127,5 +127,7 @@ in the browser console (local addresses only; see `src/sync.js`), then reload.
   deleted flows come as `{ id, gone: true, updated }` (only when `since` > 0).
 - `POST /v1/flows` (create) / `PUT /v1/flows/:id` (update) with the flow JSON: `name`, `desc`, `type`
   (`transition|flow|washing|pop`), `level` (1–4), `steps` (built-in figure ids), `video`, `tag`, `by`, `lang`.
+  A figure (since 2026-11-29) is the same endpoint with `kind: "fig"` and `cat` (`lbase|standing|therapeutic|trio`)
+  instead of `type`/`steps`. It is stored in the same `flows` table (no migration). Apps from before skip figures.
 - `DELETE /v1/flows/:id` (author), `POST /v1/flows/:id/report` with `{ reason }`.
 - `GET /v1/mod/flows?state=hidden|live|deleted`, `POST /v1/mod/flows/:id` with `{ action }` (moderator).

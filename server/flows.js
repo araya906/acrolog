@@ -1,4 +1,6 @@
-// AcroLog community flows: flows people publish so that anyone can get them. Routed from worker.js.
+// AcroLog community flows and figures: what people publish so that anyone can get it. Routed from worker.js.
+// A shared item is a flow (type + built-in figure steps) or a figure ({ kind: "fig", cat }, no steps); both live in
+// the same table and API, validated by cleanFlow in src/flowcheck.js. Older apps skip figures (they have no type).
 //
 //   GET    /v1/flows?since=<ms>&after=<id>  → { flows: [...], next: { since, after } | null }
 //          Changed flows in update order, 200 per page. Hidden/deleted flows come as { id, gone: true, updated }
