@@ -348,11 +348,9 @@ export default {
   shared_keep: "Gorde geroago ordenatzeko",
   my_video: "Zure bideoa",
   my_video_add: "Gehitu zure bideoa",
-  my_video_replace: "Aldatu zure bideoa",
   my_video_have: "Zure bideo bat du.",
   my_video_pending: "Gordeko da: {x}",
   my_video_local: "telefono honetan bakarrik",
-  my_video_hint: "Telefono honetan bakarrik gordetzen da: ez da inoiz igotzen, ez dago babeskopietan eta ez zaie lagunei edo komunitateari bidaltzen.",
   my_video_saved: "Bideoa telefono honetan gorde da",
   my_video_big: "Bideo hori handiegia da (gehienez {n} MB). Moztu edo grabatu klip laburrago bat.",
   my_video_bad: "Fitxategi hori ez da bideo bat.",
@@ -365,5 +363,12 @@ export default {
   comm_video_dropped: "YouTube eta Instagram estekak bakarrik parteka daitezke; beraz, bideo-esteka ({x}) ez da kopia partekatuan joango. Jarraitu?",
   comm_not_ready: "Sinkronizazio-zerbitzariak oraindik ez ditu komunitateko fluxuak onartzen ({x}): eguneratu egin behar da (ikus server/README.md).",
   comm_local: "Partekatzeak argitaratutako aplikazioan bakarrik dabil (https://araya906.github.io/acrolog/): zerbitzariak ez du kopia lokal batetik datorren eskaerarik onartzen.",
-  comm_err_detail: "Zerbitzariak ukatu egin du ({x}). Saiatu berriro geroago."
+  comm_err_detail: "Zerbitzariak ukatu egin du ({x}). Saiatu berriro geroago.",
+  new_fig_media: "+ Figura berria nire argazki edo bideotik",
+  new_media_hint: "Aukeratu argazki edo klip bat galeriatik, edo atera bat. Telefono honetan geratzen da.",
+  my_media: "Zure argazkia edo bideoa",
+  my_media_add: "Gehitu argazkia edo bideoa",
+  my_media_hint: "Argazkiak 1280 px-era txikitzen dira; bideoak dauden bezala gordetzen dira (gehienez 250 MB). Biak telefono honetan bakarrik geratzen dira: ez dira inoiz igotzen eta ez zaizkie lagunei edo komunitateari partekatzen.",
+  my_photos_have: "Zure argazkiak hemen: {n}",
+  media_bad: "Aukeratu argazki bat edo bideo bat."
 };

@@ -38,8 +38,9 @@ no build step, vanilla ES modules, IndexedDB on the device, no server, works off
   next, 44 px touch targets, visible focus rings and AA-contrast status colours in light and dark mode.
 - **Search everywhere**: Figures, Flows (names, steps, #hashtags, descriptions, community authors), Log (partners,
   figures, notes, dates) and Friends; accent- and case-insensitive.
-- **Your own videos**: add a clip from your gallery or camera to any figure or flow, or start a flow from it
-  (Flows → *+ New flow from my video*). Stored as it is on the phone (IndexedDB, up to 250 MB a clip), played with the
+- **Your own photos and videos**: add a photo or clip from your gallery or camera to any figure or flow (also while
+  creating or editing your own), or start from one (Figures → *+ New figure from my photo or video*, Flows → *+ New flow
+  from my video*). Photos are shrunk to 1280 px. Stored as it is on the phone (IndexedDB, up to 250 MB a clip), played with the
   built-in player, never uploaded and not part of the JSON backup.
 - **Share links into the app**: on Android, Instagram, YouTube or any app → Share → AcroLog opens *Link received*:
   make it a new flow or figure (the link becomes its video), attach it to one you have, or keep it for later.

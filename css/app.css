@@ -313,3 +313,4 @@ a { color: var(--accent); }
 .new-row > * { flex: 1 1 140px; }
 #inbox .inline { margin: 4px 0 12px; }
 .new-top { margin-bottom: 12px; }
+.e-preview { width: 100%; max-height: 220px; object-fit: contain; border-radius: 10px; background: var(--bg); display: block; margin-bottom: 4px; }

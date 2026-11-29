@@ -347,11 +347,9 @@ export default {
   shared_keep: "Guardarlo para ordenarlo luego",
   my_video: "Tu vídeo",
   my_video_add: "Añadir tu propio vídeo",
-  my_video_replace: "Cambiar tu vídeo",
   my_video_have: "Tiene un vídeo tuyo.",
   my_video_pending: "Se guardará: {x}",
   my_video_local: "solo en este móvil",
-  my_video_hint: "Solo se guarda en este móvil: nunca se sube, no va en las copias de seguridad ni se envía a amigos ni a la comunidad.",
   my_video_saved: "Vídeo guardado en este móvil",
   my_video_big: "Ese vídeo es demasiado grande (máx. {n} MB). Recórtalo o graba un clip más corto.",
   my_video_bad: "Ese archivo no es un vídeo.",
@@ -364,5 +362,12 @@ export default {
   comm_video_dropped: "Solo se pueden compartir enlaces de YouTube e Instagram, así que el enlace del vídeo ({x}) no irá en la copia compartida. ¿Continuar?",
   comm_not_ready: "El servidor de sincronización aún no acepta flows de la comunidad ({x}): hay que actualizarlo (ver server/README.md).",
   comm_local: "Compartir solo funciona en la app publicada (https://araya906.github.io/acrolog/): el servidor no acepta peticiones desde una copia local.",
-  comm_err_detail: "El servidor lo rechazó ({x}). Inténtalo más tarde."
+  comm_err_detail: "El servidor lo rechazó ({x}). Inténtalo más tarde.",
+  new_fig_media: "+ Nueva figura desde mi foto o vídeo",
+  new_media_hint: "Elige una foto o un clip de tu galería, o haz uno. Se queda en este móvil.",
+  my_media: "Tu foto o vídeo",
+  my_media_add: "Añadir foto o vídeo",
+  my_media_hint: "Las fotos se reducen a 1280 px; los vídeos se guardan tal cual (máx. 250 MB). Ambos se quedan solo en este móvil: nunca se suben ni se comparten con amigos ni con la comunidad.",
+  my_photos_have: "Tus fotos aquí: {n}",
+  media_bad: "Elige una foto o un vídeo."
 };

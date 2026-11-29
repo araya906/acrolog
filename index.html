@@ -24,7 +24,11 @@
     <!-- 1. Figures -->
     <section id="tab-figures" class="tab" data-tab="figures">
       <div class="card inbox" id="inbox" hidden></div>
-      <button type="button" class="btn primary wide new-top" data-act="new-fig" data-i18n="new_fig"></button>
+      <div class="row new-row">
+        <button type="button" class="btn primary" data-act="new-fig" data-i18n="new_fig"></button>
+        <label class="btn file"><span data-i18n="new_fig_media"></span><input type="file" accept="image/*,video/*" data-change="new-fig-media"></label>
+      </div>
+      <p class="hint" data-i18n="new_media_hint"></p>
       <input id="fig-q" type="search" autocomplete="off" data-i18n-ph="search_ph" data-i18n-aria="search_ph">
       <div class="filters" id="fig-cats"></div>
       <div class="filters" id="fig-status"></div>

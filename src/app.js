@@ -1137,12 +1137,14 @@ function editorSheet(e) {
         <button type="button" class="x" data-act="step-del" data-i="${i}" aria-label="${esc(t("step_del", { name }))}">×</button></li>`; }).join("")}</ol>
       <div class="inline"><select id="e-add" aria-label="${esc(t("pick_step"))}">${itemOptions("", ["fig"])}</select>
         <button type="button" class="btn small" data-act="step-add">${esc(t("add"))}</button></div></fieldset>` : ""}
-    <fieldset><legend>${esc(t("my_video"))}</legend>
-      ${e.newVideo ? `<p class="hint">${esc(t("my_video_pending", { x: e.newVideo.name || "video" }))}</p>`
-        : myVideo(e.id) ? `<p class="hint">${esc(t("my_video_have"))}</p>` : ""}
-      <label class="btn small ghost file"><span>${esc(t(e.newVideo || myVideo(e.id) ? "my_video_replace" : "my_video_add"))}</span>
-        <input type="file" accept="video/*" data-change="e-video-file"></label>
-      <p class="hint">${esc(t("my_video_hint"))}</p></fieldset>
+    <fieldset><legend>${esc(t("my_media"))}</legend>
+      ${e.newPhoto ? `<img class="e-preview" src="${esc(e.newPhotoUrl)}" alt="">` : ""}
+      ${[e.newPhoto, e.newVideo].filter(Boolean).map((f) => `<p class="hint">${esc(t("my_video_pending", { x: f.name || "…" }))}</p>`).join("")}
+      ${!e.newVideo && myVideo(e.id) ? `<p class="hint">${esc(t("my_video_have"))}</p>` : ""}
+      ${myPhotos(e.id).length ? `<p class="hint">${esc(t("my_photos_have", { n: myPhotos(e.id).length }))}</p>` : ""}
+      <label class="btn small ghost file"><span>＋ ${esc(t("my_media_add"))}</span>
+        <input type="file" accept="image/*,video/*" data-change="e-media-file"></label>
+      <p class="hint">${esc(t("my_media_hint"))}</p></fieldset>
     ${flow && e.id.startsWith("u-") && syncConfigured() ? `<div class="sync-box">
       <label class="check"><input type="checkbox" id="e-share" ${e.share ?? !!e.pub ? "checked" : ""}><span>${esc(t(e.pub ? "e_share_update" : "e_share"))}</span></label>
       <p class="hint">${esc(t("e_share_hint"))}</p></div>` : ""}
@@ -1190,6 +1192,8 @@ async function saveItem() {
     S.refs = S.refs.filter((r) => r.id !== e.fromRef);
   }
   if (e.newVideo) await saveVideo(rec.id, e.newVideo);
+  if (e.newPhoto) await savePhoto(rec.id, e.newPhoto);
+  if (e.newPhotoUrl) URL.revokeObjectURL(e.newPhotoUrl);
   refresh();
   openSheet({ type: "item", id: rec.id });
   if (rec.kind === "flow" && e.share) await publishItem(rec.id, { ask: false });
@@ -1197,7 +1201,7 @@ async function saveItem() {
 
 // Your own video for a figure or flow: stored on this phone as it is (one per item; a new one replaces it).
 async function saveVideo(target, file) {
-  if (!file || !/^video\//.test(file.type || "video/")) return toast(t("my_video_bad"));
+  if (!file || !isVideo(file)) return toast(t("my_video_bad"));
   if (file.size > MAX_VIDEO_MB * 1024 * 1024) return toast(t("my_video_big", { n: MAX_VIDEO_MB }));
   const old = myVideo(target);
   const v = { id: uid(), target, blob: file, name: String(file.name || "").slice(0, 120), type: file.type || "", size: file.size, added: new Date().toISOString() };
@@ -1410,22 +1414,39 @@ const playerFrame = (v) => v.kind === "youtube"
   ? `<iframe class="yt" src="${esc(v.embed)}&autoplay=1" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="YouTube"></iframe>`
   : `<iframe src="${esc(v.embed)}" loading="lazy" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-popups" title="Instagram"></iframe>`;
 
-async function addPhoto(input) {
-  const file = input.files?.[0];
-  const target = input.dataset.id;
-  input.value = "";
-  if (!file || !S.items.has(target)) return;
+// Your photo of a figure or flow: shrunk to <= 1280 px and kept on the phone.
+async function savePhoto(target, file) {
   try {
     const blob = await shrinkImage(file);
     const p = { id: uid(), target, blob, added: new Date().toISOString() };
     await put("photos", p);
     S.photos.unshift({ ...p, url: URL.createObjectURL(blob) });
-    refresh();
-    renderSheet();
     toast(t("photo_saved"));
   } catch {
     toast(t("photo_bad"));
   }
+}
+
+async function addPhoto(input) {
+  const file = input.files?.[0];
+  const target = input.dataset.id;
+  input.value = "";
+  if (!file || !S.items.has(target)) return;
+  await savePhoto(target, file);
+  refresh();
+  renderSheet();
+}
+
+// A picked file for the editor or a new item: a photo or a video (anything else is refused).
+// Some gallery apps send no MIME type: fall back to the file extension.
+const isImage = (f) => /^image\//.test(f?.type || "") || (!f?.type && /\.(jpe?g|png|webp|gif|avif)$/i.test(f?.name || ""));
+const isVideo = (f) => /^video\//.test(f?.type || "") || (!f?.type && /\.(mp4|m4v|mov|webm|3gp|mkv)$/i.test(f?.name || ""));
+const fileTitle = (f) => String(f?.name || "").replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim().slice(0, 60);
+function mediaOf(file) {
+  if (isImage(file)) return { newPhoto: file, newPhotoUrl: URL.createObjectURL(file) };
+  if (!isVideo(file)) return toast(t("media_bad"));
+  if (file.size > MAX_VIDEO_MB * 1024 * 1024) return toast(t("my_video_big", { n: MAX_VIDEO_MB }));
+  return { newVideo: file };
 }
 
 async function onClick(e) {
@@ -1835,21 +1856,29 @@ async function onChange(e) {
     refresh();
     return renderSheet();
   }
-  if (el.dataset.change === "e-video-file" && S.sheet?.type === "edit") {
+  if (el.dataset.change === "e-media-file" && S.sheet?.type === "edit") {
     const file = el.files?.[0];
     el.value = "";
-    if (!file) return;
-    if (file.size > MAX_VIDEO_MB * 1024 * 1024) return toast(t("my_video_big", { n: MAX_VIDEO_MB }));
-    readEditor().newVideo = file;
+    const m = file && mediaOf(file);
+    if (!m) return;
+    const e = readEditor();
+    if (m.newPhoto && e.newPhotoUrl) URL.revokeObjectURL(e.newPhotoUrl);
+    Object.assign(e, m);
     return renderSheet();
+  }
+  if (el.dataset.change === "new-fig-media") {
+    const file = el.files?.[0];
+    el.value = "";
+    const m = file && mediaOf(file);
+    if (!m) return;
+    return openSheet({ type: "edit", item: newItem("fig", { name: fileTitle(file), ...m }) });
   }
   if (el.dataset.change === "new-flow-video") {
     const file = el.files?.[0];
     el.value = "";
     if (!file) return;
     if (file.size > MAX_VIDEO_MB * 1024 * 1024) return toast(t("my_video_big", { n: MAX_VIDEO_MB }));
-    const name = String(file.name || "").replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim().slice(0, 60);
-    return openSheet({ type: "edit", item: newItem("flow", { name, newVideo: file }) });
+    return openSheet({ type: "edit", item: newItem("flow", { name: fileTitle(file), newVideo: file }) });
   }
   if (el.dataset.change === "attach" && el.value) {
     const r = S.refs.find((x) => x.id === el.dataset.ref);
