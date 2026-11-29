@@ -35,15 +35,15 @@
     <!-- 2. Flows -->
     <section id="tab-flows" class="tab" data-tab="flows" hidden>
       <p class="hint" data-i18n="flows_intro"></p>
+      <div class="row new-row">
+        <button type="button" class="btn primary" data-act="new-flow" data-i18n="new_flow"></button>
+        <label class="btn file"><span data-i18n="new_flow_video"></span><input type="file" accept="video/*" data-change="new-flow-video"></label>
+      </div>
+      <p class="hint" data-i18n="new_flow_video_hint"></p>
       <input id="flow-q" type="search" autocomplete="off" data-i18n-ph="search_flows_ph" data-i18n-aria="search_flows_ph">
       <div class="filters" id="flow-types"></div>
       <div class="list-head"><p class="hint" id="flow-count" aria-live="polite"></p><div class="viewtog" data-view="flows"></div></div>
       <div id="flow-list"></div>
-      <div class="row new-row">
-        <button type="button" class="btn" data-act="new-flow" data-i18n="new_flow"></button>
-        <label class="btn file"><span data-i18n="new_flow_video"></span><input type="file" accept="video/*" data-change="new-flow-video"></label>
-      </div>
-      <p class="hint" data-i18n="new_flow_video_hint"></p>
       <div class="card mt">
         <h2 data-i18n="lib_title"></h2>
         <p class="hint" data-i18n="lib_text"></p>
