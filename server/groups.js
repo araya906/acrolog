@@ -11,14 +11,27 @@
 //   POST   /v1/groups/:id/items   body = flow or figure (as community flows) → { id, updated }   share it in the group
 //   PUT    /v1/groups/:id/items/:item       → { id, updated }   update (who shared it only)
 //   DELETE /v1/groups/:id/items/:item       → { ok }            stop sharing (who shared it, or the group owner)
+//   GET    /v1/groups/:id/messages?target=  → { messages: [{ id, target, text, name, mine, created }], ttl }
+//          target "" = the group board, or an item id = comments on it. Last 100, oldest first.
+//   POST   /v1/groups/:id/messages { target, text } → { id, created }   (text ≤ 500 chars)
+//   DELETE /v1/groups/:id/messages/:msg     → { ok }            (who wrote it, or the group owner)
+// Messages are deleted 30 days after they were written: here on every messages call of the group, and for all
+// groups by the daily cron trigger (worker.js scheduled). Shared items are not affected.
 //
 // The invite secret is made here and returned once; only sha256(secret) is stored. Members are stored by sync id
 // (first 32 hex chars of sha256(key)), which is never returned: others see a per-group handle instead.
-import { GID_RE, GLIMITS, cleanGroupName, cleanMemberName, SECRET_RE, fingerprint } from "../src/groupcheck.js";
+import { GID_RE, GLIMITS, cleanGroupName, cleanMemberName, SECRET_RE, fingerprint, MID_RE, MSG, cleanMsgText, okTarget } from "../src/groupcheck.js";
 import { cleanFlow, CID_RE, LIMITS } from "../src/flowcheck.js";
 import { bearer, day, readBody, spend } from "./flows.js";
 
 const MEMBER_WRITES_PER_DAY = 30;
+const MSGS_PER_DAY = 200, NETWORK_MSGS_PER_DAY = 2000, MIN_MSG_MS = 1000;
+
+// Messages older than 30 days go. No table before migration 0004: then there is nothing to delete.
+export const purgeMessages = (env, gid = "") => (gid
+  ? env.DB.prepare("DELETE FROM group_messages WHERE group_id = ? AND created < ?").bind(gid, Date.now() - MSG.ttl)
+  : env.DB.prepare("DELETE FROM group_messages WHERE created < ?").bind(Date.now() - MSG.ttl)).run().catch(() => {});
+const dropMessages = (env, sql, ...args) => env.DB.prepare(sql).bind(...args).run().catch(() => {});
 const NETWORK_WRITES_PER_DAY = 300; // a whole class on one wifi can join the same day
 
 const hex = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -108,12 +121,15 @@ export async function groupsRoute(req, env, url, parts, { json, sha256 }) {
         env.DB.prepare("DELETE FROM group_members WHERE group_id = ?").bind(gid),
         env.DB.prepare("DELETE FROM groups WHERE id = ? AND owner = ?").bind(gid, me)
       ]);
+      await dropMessages(env, "DELETE FROM group_messages WHERE group_id = ?", gid);
       return json({ ok: true, closed: true });
     }
     await env.DB.batch([
       env.DB.prepare("DELETE FROM group_items WHERE group_id = ? AND author = ?").bind(gid, me),
       env.DB.prepare("DELETE FROM group_members WHERE group_id = ? AND member = ?").bind(gid, me)
     ]);
+    await dropMessages(env, "DELETE FROM group_messages WHERE group_id = ? AND author = ?", gid, me);
+    await dropMessages(env, "DELETE FROM group_messages WHERE group_id = ? AND target != '' AND target NOT IN (SELECT id FROM group_items WHERE group_id = ?)", gid, gid);
     return json({ ok: true, closed: false });
   }
 
@@ -132,6 +148,7 @@ export async function groupsRoute(req, env, url, parts, { json, sha256 }) {
       if (!row) return json({ error: "not_found" }, 404);
       if (row.author !== me && mine.role !== "owner") return json({ error: "forbidden" }, 403);
       await env.DB.prepare("DELETE FROM group_items WHERE group_id = ? AND id = ?").bind(gid, iid).run();
+      await dropMessages(env, "DELETE FROM group_messages WHERE group_id = ? AND target = ?", gid, iid);
       return json({ ok: true });
     }
     if ((parts.length === 4 && m === "POST") || (parts.length === 5 && m === "PUT")) {
@@ -160,6 +177,48 @@ export async function groupsRoute(req, env, url, parts, { json, sha256 }) {
       await env.DB.prepare("INSERT INTO group_items (group_id, id, author, data, fp, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?)")
         .bind(gid, id, me, data, fp, now, now).run();
       return json({ id, updated: now }, 201);
+    }
+  }
+  // Messages: the group board and comments on shared items. Members only; gone after 30 days.
+  if (parts[3] === "messages") {
+    if (!mine) return json({ error: "not_member" }, 403);
+    await purgeMessages(env, gid);
+    if (parts.length === 4 && m === "GET") {
+      const target = url.searchParams.get("target") || "";
+      if (!okTarget(target)) return json({ error: "bad_target" }, 400);
+      const { results } = await env.DB.prepare(
+        `SELECT * FROM (SELECT g.id, g.target, g.text, g.author, g.created, gm.name FROM group_messages g
+           LEFT JOIN group_members gm ON gm.group_id = g.group_id AND gm.member = g.author
+           WHERE g.group_id = ? AND g.target = ? AND g.created > ? ORDER BY g.created DESC, g.id DESC LIMIT ${MSG.page})
+         ORDER BY created, id`).bind(gid, target, Date.now() - MSG.ttl).all();
+      return json({ messages: results.map((r) => ({ id: r.id, target: r.target, text: r.text, name: r.name || "?", mine: r.author === me, created: r.created })), ttl: MSG.ttl },
+        200, noStore);
+    }
+    if (parts.length === 4 && m === "POST") {
+      const { body, error } = await readBody(req, GLIMITS.body * 4, json);
+      if (error) return error;
+      const text = cleanMsgText(body?.text);
+      const target = typeof body?.target === "string" ? body.target : "";
+      if (!text) return json({ error: "bad_text" }, 400);
+      if (!okTarget(target)) return json({ error: "bad_target" }, 400);
+      if (target && !(await env.DB.prepare("SELECT 1 AS x FROM group_items WHERE group_id = ? AND id = ?").bind(gid, target).first())) {
+        return json({ error: "not_found" }, 404);
+      }
+      if (!(await spend(env, me, "msg", MSGS_PER_DAY, MIN_MSG_MS)) || !(await spend(env, ip, "msg", NETWORK_MSGS_PER_DAY))) {
+        return json({ error: "slow_down" }, 429);
+      }
+      const id = "m" + hex(8).slice(0, 15), now = Date.now();
+      await env.DB.prepare("INSERT INTO group_messages (group_id, id, target, author, text, created) VALUES (?, ?, ?, ?, ?, ?)")
+        .bind(gid, id, target, me, text, now).run();
+      return json({ id, created: now }, 201);
+    }
+    if (parts.length === 5 && m === "DELETE") {
+      if (!MID_RE.test(parts[4] || "")) return json({ error: "bad_id" }, 400);
+      const row = await env.DB.prepare("SELECT author FROM group_messages WHERE group_id = ? AND id = ?").bind(gid, parts[4]).first();
+      if (!row) return json({ error: "not_found" }, 404);
+      if (row.author !== me && mine.role !== "owner") return json({ error: "forbidden" }, 403);
+      await env.DB.prepare("DELETE FROM group_messages WHERE group_id = ? AND id = ?").bind(gid, parts[4]).run();
+      return json({ ok: true });
     }
   }
   return json({ error: "not_found" }, 404);

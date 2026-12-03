@@ -13,3 +13,7 @@ binding = "DB"
 database_name = "acrolog"
 # Paste the id printed by `npx wrangler d1 create acrolog` here.
 database_id = "9f0c44e0-92ae-4ea0-8ae5-820b2e9ce088"
+
+# Once a day: delete group messages older than 30 days (server/groups.js). Free plan includes cron triggers.
+[triggers]
+crons = ["17 3 * * *"]

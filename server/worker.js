@@ -13,13 +13,17 @@
 // Community flows (flows anyone can publish and everyone can download): /v1/flows…, see flows.js.
 // Groups (practice crews, members only): /v1/groups…, see groups.js.
 import { flowsRoute } from "./flows.js";
-import { groupsRoute } from "./groups.js";
+import { groupsRoute, purgeMessages } from "./groups.js";
 
 const ID_RE = /^[0-9a-f]{32}$/;
 const MAX_BODY = 64 * 1024;
 const MIN_INTERVAL_MS = 10 * 1000; // one upload per person every 10 s at most
 
 export default {
+  // Daily cron (wrangler.toml [triggers]): group messages older than 30 days are deleted.
+  async scheduled(event, env) {
+    await purgeMessages(env);
+  },
   async fetch(req, env) {
     const cors = corsHeaders(req, env);
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
