@@ -2,7 +2,8 @@
 // with your sync key. Joining sends only the group id, its invite secret and the name you choose for the group.
 // Everything received goes through src/groupcheck.js and is escaped when rendered.
 import { call } from "./sync.js";
-import { GID_RE, SECRET_RE, cleanGroup, cleanMine, cleanGroupName, cleanMemberName } from "./groupcheck.js";
+import { GID_RE, SECRET_RE, GLIMITS, cleanGroup, cleanMine, cleanGroupName, cleanMemberName, cleanGroupItem } from "./groupcheck.js";
+import { cleanFlow, CID_RE } from "./flowcheck.js";
 
 const auth = (key, body) => ({
   headers: { Authorization: `Bearer ${key}`, ...(body !== undefined && { "Content-Type": "application/json" }) },
@@ -42,4 +43,25 @@ export async function leaveGroup(id, key) {
   if (!GID_RE.test(id)) throw new Error("bad_id");
   const r = await call(`/v1/groups/${id}/members/me`, { method: "DELETE", ...auth(key) });
   return { closed: r.closed === true };
+}
+
+// Flows and figures shared only in a group (members only). → [cleanGroupItem]
+export async function groupItems(id, key) {
+  if (!GID_RE.test(id)) throw new Error("bad_id");
+  const r = await call(`/v1/groups/${id}/items`, auth(key));
+  return (Array.isArray(r.items) ? r.items : []).slice(0, GLIMITS.items).map(cleanGroupItem).filter(Boolean);
+}
+
+// Share (iid empty) or update (iid = your shared copy). flow: fields as in cleanFlow. → { id, updated }
+export function shareInGroup(id, flow, key, iid = "") {
+  if (!GID_RE.test(id)) throw new Error("bad_id");
+  const body = cleanFlow(flow);
+  return iid && CID_RE.test(iid)
+    ? call(`/v1/groups/${id}/items/${iid}`, { method: "PUT", ...auth(key, body) })
+    : call(`/v1/groups/${id}/items`, { method: "POST", ...auth(key, body) });
+}
+
+export function unshareInGroup(id, iid, key) {
+  if (!GID_RE.test(id) || !CID_RE.test(iid)) throw new Error("bad_id");
+  return call(`/v1/groups/${id}/items/${iid}`, { method: "DELETE", ...auth(key) });
 }

@@ -1,6 +1,6 @@
 // Offline app shell. Only same-origin files are cached; Instagram links and previews pass straight through.
 // Bump VERSION whenever a file in SHELL changes.
-const VERSION = "al-2026-12-03-g1";
+const VERSION = "al-2026-12-03-g2";
 const SHELL = [
   "./",
   "index.html",

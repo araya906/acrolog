@@ -7,7 +7,7 @@ import { today, weekly, streakWeeks, totals, practice, statusOf, statusCounts, s
 import { SNAP_KEY, encodeSnap, decodeSnap, snapFromText, buildSnap, validateSnap, together, compare, sameName } from "./social.js";
 import { syncConfigured, syncUrl, pushSnap, pullSnaps, deleteSnap, newKey, sidFor } from "./sync.js";
 import { toItem, itemId, fetchCommunity, publishFlow, unpublishFlow, reportFlow } from "./community.js";
-import { createGroup, joinGroup, getGroup, myGroups, leaveGroup } from "./groups.js";
+import { createGroup, joinGroup, getGroup, myGroups, leaveGroup, groupItems, shareInGroup, unshareInGroup } from "./groups.js";
 import { GID_RE, SECRET_RE, GLIMITS, parseInvite, inviteLink, cleanGroupName, cleanMemberName } from "./groupcheck.js";
 import { cleanFlow, cleanVideo } from "./flowcheck.js";
 import { FIG_IDS } from "./catalog.js";
@@ -59,8 +59,10 @@ const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString
 const txt = (v) => (!v ? "" : typeof v === "string" ? v : v[S.lang] || v.en || "");
 const nm = (it) => (!it ? "?" : typeof it.name === "string" ? it.name : it.name[S.lang] || it.name.en);
 const figs = () => [...S.items.values()].filter((i) => i.kind === "fig" && tracked(i));
-// Community flows count as yours (lists, log, progress, stats) once you track them: a status, a goal or a session.
-const tracked = (it) => !it.community || S.progress.has(it.id) || S.practice.has(it.id);
+// Items from other people: community ones, and ones shared in a group (it.group = group id). Not editable.
+const external = (it) => !!(it?.community || it?.group);
+// Community and group flows count as yours (lists, log, progress, stats) once you track them: a status, a goal or a session.
+const tracked = (it) => !external(it) || S.progress.has(it.id) || S.practice.has(it.id);
 const flows = () => [...S.items.values()].filter((i) => i.kind === "flow" && tracked(i));
 // Downloaded community items (flows and figures; kind narrows it).
 const communityItems = (kind) => [...S.items.values()].filter((i) => i.community && (!kind || i.kind === kind));
@@ -137,11 +139,15 @@ async function load() {
 // Downloaded community flows join the items, except your own published ones (you have the original) and
 // flows you reported.
 async function loadCommunity() {
-  for (const [id, i] of S.items) if (i.community) S.items.delete(id);
+  for (const [id, i] of S.items) if (external(i)) S.items.delete(id);
   const mine = new Set([...S.items.values()].map((i) => i.pub).filter(Boolean));
   const reported = new Set(getSetting("reported", []));
+  const inGroup = new Set(S.groups.map((g) => g.id));
   for (const c of await all("community")) {
-    if (c?.community && c.cid && !mine.has(c.cid) && !reported.has(c.cid) && !S.items.has(c.id)) S.items.set(c.id, c);
+    if (!c?.cid || S.items.has(c.id)) continue;
+    // Items shared in your groups (stored next to community ones, id "gi-…"), only while you are in that group.
+    if (c.group) { if (inGroup.has(c.group)) S.items.set(c.id, c); continue; }
+    if (c.community && !mine.has(c.cid) && !reported.has(c.cid)) S.items.set(c.id, c);
   }
 }
 
@@ -226,6 +232,8 @@ function itemCard(it) {
   const nrefs = S.refs.filter((r) => r.target === it.id).length;
   const sub = [it.kind === "fig" ? t("cat_" + it.cat) : t("ft_" + it.type)];
   if (it.community) sub.push(t("comm_by", { x: it.by || "?" }));
+  if (it.group) sub.push(t("gitem_by_short", { g: groupName(it.group), x: it.by || "?" }));
+  if (it.gshare && Object.keys(it.gshare).length) sub.push(t("gshare_short"));
   if (it.pub) sub.push(t("comm_shared"));
   if (nrefs) sub.push(t("n_refs", { n: nrefs }));
   if (pr) sub.push(t("n_practiced", { n: pr.count }));
@@ -273,7 +281,7 @@ function gridCard(it) {
     : `<span class="gen" style="--h:${hueOf(it)}" aria-hidden="true">${GLYPH[it.kind] || ""}<span>${esc(initials(nm(it)))}</span></span>`;
   const roles = S.roles.map((r) => `<span title="${esc(t("role_" + r))}">${esc(t("role_" + r)[0])} <span class="dot s${p?.[r] ?? 0}"></span></span>`).join("");
   return `<button type="button" class="card-g s${st(it.id)}" data-act="open" data-id="${esc(it.id)}">
-    ${pic}${p?.fav ? `<span class="fav" aria-label="${esc(t("fav"))}">★</span>` : ""}${it.community ? `<span class="badge">${esc(t("community"))}</span>` : ""}
+    ${pic}${p?.fav ? `<span class="fav" aria-label="${esc(t("fav"))}">★</span>` : ""}${it.community ? `<span class="badge">${esc(t("community"))}</span>` : it.group ? `<span class="badge">${esc(groupName(it.group))}</span>` : ""}
     <span class="meta"><b>${esc(nm(it))}</b>${pill(st(it.id))}<span class="rl">${dots(it.level)}${roles}</span></span>
   </button>`;
 }
@@ -427,7 +435,7 @@ async function ensureKey() {
 // Known refusals get their own message; anything else shows the server's code, so a problem can be told apart
 // (404 not_found on publish = the Worker has no community flows yet; 500 server = its database misses migration 0002).
 function commError(e) {
-  const known = { slow_down: "comm_slow", too_many: "comm_too_many", hidden: "comm_hidden", bad_steps: "comm_bad", bad_name: "comm_bad", bad_video: "comm_bad_video" }[e?.message];
+  const known = { group_only: "group_only", slow_down: "comm_slow", too_many: "comm_too_many", hidden: "comm_hidden", bad_steps: "comm_bad", bad_name: "comm_bad", bad_video: "comm_bad_video" }[e?.message];
   if (known) return t(known);
   // From a local copy (http://localhost…) the live server refuses the request (CORS), which looks like no connection.
   if (!e?.status) return t(location.protocol === "http:" && !/^(127\.0\.0\.1|localhost)$/.test(new URL(syncUrl()).hostname) ? "comm_local" : "comm_err");
@@ -438,36 +446,10 @@ function commError(e) {
 // ask: false when the person already chose "Share with the community" in the editor.
 async function publishItem(id, { ask = true } = {}) {
   const it = S.items.get(id);
-  if (!it || it.community || !["flow", "fig"].includes(it.kind)) return;
+  if (!it || external(it) || it.fromGroup || !["flow", "fig"].includes(it.kind)) return;
   const fig = it.kind === "fig";
-  if (!syncConfigured()) return toast(t("comm_unavailable"));
-  if (!navigator.onLine) return toast(t("comm_offline"));
-  if (!S.me?.name) {
-    // The author name is needed; ask for it here instead of sending the person to Friends.
-    const name = (prompt(t("comm_name_prompt"), "") || "").trim().slice(0, 40);
-    if (!name) return toast(t("comm_need_name"));
-    S.me = { ...S.me, id: S.me?.id || uid(), name };
-    setSetting("me", S.me);
-    renderFriends();
-  }
-  const unknown = (it.steps || []).filter((s) => !FIG_IDS.has(s));
-  if (unknown.length && !confirm(t("comm_own_steps", { x: unknown.map((s) => nm(S.items.get(s))).join(", ") }))) return;
-  // Only YouTube and Instagram links can be shared (the apps can play them); others stay in your copy only.
-  let video = it.video || "";
-  try {
-    cleanVideo(video);
-  } catch {
-    if (!confirm(t("comm_video_dropped", { x: platformName(video) || video.slice(0, 40) }))) return;
-    video = "";
-  }
-  let flow;
-  try {
-    const base = { name: nm(it), desc: txt(it.desc), level: it.level, video, tag: it.tag || "", by: S.me.name, lang: S.lang };
-    flow = cleanFlow(fig ? { ...base, kind: "fig", cat: it.cat }
-      : { ...base, type: it.type, steps: (it.steps || []).filter((s) => FIG_IDS.has(s)) });
-  } catch (e) {
-    return toast(commError(e));
-  }
+  const flow = await sharePayload(it);
+  if (!flow) return;
   if (ask && !it.pub && !confirm(t(fig ? "comm_publish_confirm_fig" : "comm_publish_confirm", { x: flow.name, by: flow.by }))) return;
   try {
     await ensureKey();
@@ -489,6 +471,41 @@ async function publishItem(id, { ask = true } = {}) {
   }
   refresh();
   renderSheet();
+}
+
+// What a flow or figure of yours sends when shared (community or group): asks for your name if missing, and
+// confirms dropping steps or a video link that can't be shared. Returns the cleaned flow, or null if cancelled.
+async function sharePayload(it) {
+  const fig = it.kind === "fig";
+  if (!syncConfigured()) return toast(t("comm_unavailable")), null;
+  if (!navigator.onLine) return toast(t("comm_offline")), null;
+  if (!S.me?.name) {
+    // The author name is needed; ask for it here instead of sending the person to Friends.
+    const name = (prompt(t("comm_name_prompt"), "") || "").trim().slice(0, 40);
+    if (!name) return toast(t("comm_need_name")), null;
+    S.me = { ...S.me, id: S.me?.id || uid(), name };
+    setSetting("me", S.me);
+    renderFriends();
+  }
+  const unknown = (it.steps || []).filter((s) => !FIG_IDS.has(s));
+  if (unknown.length && !confirm(t("comm_own_steps", { x: unknown.map((s) => nm(S.items.get(s))).join(", ") }))) return null;
+  // Only YouTube and Instagram links can be shared (the apps can play them); others stay in your copy only.
+  let video = it.video || "";
+  try {
+    cleanVideo(video);
+  } catch {
+    if (!confirm(t("comm_video_dropped", { x: platformName(video) || video.slice(0, 40) }))) return null;
+    video = "";
+  }
+  let flow;
+  try {
+    const base = { name: nm(it), desc: txt(it.desc), level: it.level, video, tag: it.tag || "", by: S.me.name, lang: S.lang };
+    flow = cleanFlow(fig ? { ...base, kind: "fig", cat: it.cat }
+      : { ...base, type: it.type, steps: (it.steps || []).filter((s) => FIG_IDS.has(s)) });
+  } catch (e) {
+    return toast(commError(e)), null;
+  }
+  return flow;
 }
 
 async function unpublishItem(id, ask = true) {
@@ -539,7 +556,7 @@ async function copyItem(id) {
   if (!it) return;
   const fig = it.kind === "fig";
   const rec = { id: "u-" + uid(), kind: fig ? "fig" : "flow", name: nm(it), level: it.level, tag: it.tag || "",
-    desc: txt(it.desc), updated: new Date().toISOString(), ...(it.video && { video: it.video }),
+    desc: txt(it.desc), updated: new Date().toISOString(), ...(it.video && { video: it.video }), ...(it.group && { fromGroup: it.group }),
     ...(fig ? { cat: it.cat } : { type: it.type, steps: [...(it.steps || [])] }) };
   await put("items", rec);
   S.items.set(rec.id, rec);
@@ -549,6 +566,13 @@ async function copyItem(id) {
 }
 
 function communityBox(it) {
+  if (it.group) return groupItemBox(it);
+  // A copy of something shared in a group: only its author can share it on (the server refuses it too).
+  if (it.fromGroup) return `<div class="sync-box"><p class="hint">${esc(t("from_group_note"))}</p></div>`;
+  return communityPart(it) + groupShareBox(it);
+}
+
+function communityPart(it) {
   if (it.community) {
     return `<div class="sync-box"><p class="hint">${esc(t("comm_by_long", { x: it.by || "?", d: fmtDate(new Date(it.updated).toISOString().slice(0, 10)) }))}</p>
       <p class="hint">${esc(t("comm_check_steps"))}</p>
@@ -707,7 +731,7 @@ function itemSheet(it) {
     ${usedIn.length ? `<h3>${esc(t("used_in"))}</h3><div class="row">${usedIn.map((fl) =>
       `<button type="button" class="chip" data-act="open" data-id="${esc(fl.id)}">${esc(nm(fl))}</button>`).join("")}</div>` : ""}
     ${communityBox(it)}
-    ${it.community ? "" : `<div class="row end">
+    ${external(it) ? "" : `<div class="row end">
       <button type="button" class="btn ghost small" data-act="edit" data-id="${esc(it.id)}">${esc(t("edit"))}</button>
       ${edited ? `<button type="button" class="btn ghost small" data-act="reset-item" data-id="${esc(it.id)}">${esc(t("reset"))}</button>` : ""}
       <button type="button" class="btn danger small" data-act="del-item" data-id="${esc(it.id)}">${esc(t(seed ? "hide" : "delete"))}</button>
@@ -1102,10 +1126,14 @@ function rememberGroup(id, secret, g) {
   saveGroups();
 }
 
-function forgetGroup(id) {
+async function forgetGroup(id) {
   S.groups = S.groups.filter((g) => g.id !== id);
   S.groupView.delete(id);
   saveGroups();
+  await storeGroupItems(id, []);
+  for (const it of [...S.items.values()].filter((i) => i.gshare?.[id])) await setGshare(it, id, null);
+  await loadCommunity();
+  refresh();
 }
 
 const groupLink = (g) => inviteLink(`${location.origin}${location.pathname}`, g.id, g.secret);
@@ -1145,7 +1173,7 @@ async function groupTask(fn) {
     toast(groupError(e));
     if (e?.message === "not_found" || e?.message === "not_member") {
       const id = S.sheet?.id;
-      if (id) forgetGroup(id);
+      if (id) await forgetGroup(id);
       if (S.sheet?.type === "group") closeSheet();
     }
   } finally {
@@ -1168,11 +1196,106 @@ function openGroup(id) {
   openSheet({ type: "group", id });
 }
 
-const refreshGroup = (id) => groupTask(async () => {
+const refreshGroup = (id) => groupTask(() => syncGroup(id));
+
+// Members and shared items of a group, from the server (call inside groupTask).
+async function syncGroup(id) {
   const g = await getGroup(id, S.me.key);
+  const items = await groupItems(id, S.me.key);
   const mine = S.groups.find((x) => x.id === id);
-  if (mine) rememberGroup(id, mine.secret, g);
-});
+  if (!mine) return;
+  rememberGroup(id, mine.secret, g);
+  await storeGroupItems(id, items.filter((f) => !f.mine));
+  // Your shares the server no longer has (removed by the organiser) stop showing as shared.
+  const live = new Set(items.filter((f) => f.mine).map((f) => f.id));
+  for (const it of [...S.items.values()].filter((i) => i.gshare?.[id] && !live.has(i.gshare[id].cid))) await setGshare(it, id, null);
+  await loadCommunity();
+  refresh();
+}
+
+// Items shared in a group by others: kept with the community cache (store "community", id "gi-<id>", group: gid).
+async function storeGroupItems(gid, list) {
+  for (const c of await all("community")) if (c.group === gid) await remove("community", c.id);
+  if (list.length) await put("community", list.map((f) => ({ ...toItem(f), id: "gi-" + f.id, community: false, group: gid })));
+}
+
+async function setGshare(it, gid, val) {
+  const rec = { ...it, gshare: { ...(it.gshare || {}) } };
+  if (val) rec.gshare[gid] = val;
+  else delete rec.gshare[gid];
+  if (!Object.keys(rec.gshare).length) delete rec.gshare;
+  await put("items", rec);
+  S.items.set(rec.id, rec);
+  return rec;
+}
+
+const groupName = (gid) => S.groups.find((g) => g.id === gid)?.name || t("groups_title");
+
+// Share one of your flows or figures only with the members of a group (or update it there).
+async function shareItem(id, gid) {
+  const it = S.items.get(id);
+  const g = S.groups.find((x) => x.id === gid);
+  if (!it || !g || external(it) || it.fromGroup) return;
+  const flow = await sharePayload(it);
+  if (!flow) return;
+  return groupTask(async () => {
+    const prev = it.gshare?.[gid]?.cid || "";
+    let res;
+    try {
+      res = await shareInGroup(gid, flow, S.me.key, prev);
+    } catch (e) {
+      if (!(prev && e?.status === 404)) throw e; // removed meanwhile: share it again as new
+      res = await shareInGroup(gid, flow, S.me.key, "");
+    }
+    await setGshare(S.items.get(id), gid, { cid: res.id, at: new Date().toISOString() });
+    toast(t(prev ? "gshare_updated" : "gshare_done", { g: g.name }));
+    refresh();
+  });
+}
+
+async function unshareItem(id, gid, ask = true) {
+  const it = S.items.get(id);
+  const sh = it?.gshare?.[gid];
+  if (!sh) return true;
+  if (ask && !confirm(t("gshare_stop_confirm", { x: nm(it), g: groupName(gid) }))) return false;
+  try {
+    await ensureKey();
+    await unshareInGroup(gid, sh.cid, S.me.key);
+  } catch (e) {
+    if (![404, 403].includes(e?.status)) { toast(groupError(e)); return false; }
+  }
+  await setGshare(S.items.get(id), gid, null);
+  if (ask) toast(t("gshare_stopped", { g: groupName(gid) }));
+  refresh();
+  renderSheet();
+  return true;
+}
+
+// On one of your own flows or figures: where it is shared in your groups, and sharing it in another one.
+function groupShareBox(it) {
+  if (!["flow", "fig"].includes(it.kind) || !it.id.startsWith("u-") || !syncConfigured() || !S.groups.length) return "";
+  const shared = S.groups.filter((g) => it.gshare?.[g.id]);
+  const rest = S.groups.filter((g) => !it.gshare?.[g.id]);
+  return `<div class="sync-box"><h3>${esc(t("gshare_title"))}</h3><p class="hint">${esc(t("gshare_hint"))}</p>
+    ${shared.map((g) => { const sh = it.gshare[g.id]; const stale = (it.updated || "") > (sh.at || "");
+      return `<p class="hint"><b>${esc(t("gshare_in", { g: g.name, d: fmtDate(String(sh.at).slice(0, 10)) }))}</b></p>
+      ${stale ? `<p class="alert warn">${esc(t("comm_stale"))}</p>` : ""}
+      <div class="row">${stale ? `<button type="button" class="btn small primary" data-act="gshare" data-id="${esc(it.id)}" data-g="${esc(g.id)}" ${groupBusy ? "disabled" : ""}>${esc(t("gshare_update"))}</button>` : ""}
+        <button type="button" class="btn small ghost" data-act="gshare-stop" data-id="${esc(it.id)}" data-g="${esc(g.id)}">${esc(t("gshare_stop"))}</button></div>`; }).join("")}
+    ${rest.length ? `<div class="inline"><select id="gshare-sel" aria-label="${esc(t("gshare_pick"))}">${rest.map((g) => opt(g.id, g.name, "")).join("")}</select>
+      <button type="button" class="btn small" data-act="gshare" data-id="${esc(it.id)}" ${groupBusy ? "disabled" : ""}>${esc(t("gshare_btn"))}</button></div>` : ""}
+  </div>`;
+}
+
+// On an item someone shared in one of your groups.
+function groupItemBox(it) {
+  const owner = S.groups.find((g) => g.id === it.group)?.role === "owner";
+  return `<div class="sync-box"><p class="hint">${esc(t("gitem_by", { g: groupName(it.group), x: it.by || "?", d: fmtDate(new Date(it.updated).toISOString().slice(0, 10)) }))}</p>
+    <p class="hint">${esc(t("gitem_private"))}</p>
+    <p class="hint">${esc(t("comm_check_steps"))}</p>
+    <div class="row"><button type="button" class="btn small" data-act="comm-copy" data-id="${esc(it.id)}">${esc(t(it.kind === "fig" ? "comm_copy_fig" : "comm_copy"))}</button>
+    ${owner ? `<button type="button" class="btn small danger" data-act="gitem-remove" data-id="${esc(it.id)}">${esc(t("gitem_remove"))}</button>` : ""}</div></div>`;
+}
 
 function groupSheet(id) {
   const local = S.groups.find((g) => g.id === id);
@@ -1189,9 +1312,20 @@ function groupSheet(id) {
     <div class="row"><button type="button" class="btn primary" data-act="group-share" data-id="${esc(id)}">${esc(t("group_share"))}</button>
       <button type="button" class="btn ghost" data-act="group-copy" data-id="${esc(id)}">${esc(t("copy_link"))}</button></div>
     ${members}
+    ${g ? groupItemsHtml(id) : ""}
     <div class="row mt"><button type="button" class="btn small" data-act="group-refresh" data-id="${esc(id)}" ${groupBusy ? "disabled aria-busy=\"true\"" : ""}>${esc(t("group_refresh"))}</button>
       <button type="button" class="btn small danger" data-act="group-leave" data-id="${esc(id)}">${esc(t(owner ? "group_close" : "group_leave"))}</button></div>
     <p class="hint">${esc(t(owner ? "group_close_hint" : "group_leave_hint"))}</p>`;
+}
+
+function groupItemsHtml(gid) {
+  const theirs = sortItems([...S.items.values()].filter((i) => i.group === gid));
+  const mine = sortItems([...S.items.values()].filter((i) => i.gshare?.[gid]));
+  const row = (it, you) => `<li><button type="button" class="link" data-act="open" data-id="${esc(it.id)}">${esc(nm(it))}</button>
+    <span class="hint">${esc(t(it.kind === "fig" ? "tab_figures" : "tab_flows"))} · ${esc(you ? t("group_you") : it.by || "?")}</span></li>`;
+  return `<h3>${esc(t("group_items_title"))}</h3>
+    ${theirs.length + mine.length ? `<ul class="members">${[...theirs.map((it) => row(it, false)), ...mine.map((it) => row(it, true))].join("")}</ul>`
+      : `<p class="hint">${esc(t("group_items_none"))}</p>`}`;
 }
 
 const groupNewSheet = () => sheetTop(t("group_new_title")) + `
@@ -1355,6 +1489,8 @@ async function saveItem() {
   if (e.ext) rec.ext = e.ext;
   if (e.safety) rec.safety = e.safety;
   if (e.pub) Object.assign(rec, { pub: e.pub, pubAt: e.pubAt });
+  if (e.gshare) rec.gshare = e.gshare; // where it is shared in your groups
+  if (e.fromGroup) rec.fromGroup = e.fromGroup; // a copy from a group stays unshareable
   if (e.kind === "flow") Object.assign(rec, { type: e.type, steps: e.steps });
   else rec.cat = e.cat;
   await put("items", rec);
@@ -1701,11 +1837,30 @@ async function onClick(e) {
         const g = await joinGroup(gid, secret, name, S.me.key);
         rememberGroup(gid, secret, g);
         setSetting("groupMember", name); // offered again next time you join
+        await syncGroup(gid).catch(() => {}); // what is already shared in it
         S.sheet = { type: "group", id: gid };
         toast(t("group_joined", { x: g.name }));
       });
     }
     case "group-refresh": return refreshGroup(id);
+    case "gshare": return shareItem(id, b.dataset.g || $("#gshare-sel")?.value);
+    case "gshare-stop": return unshareItem(id, b.dataset.g);
+    case "gitem-remove": {
+      const it = S.items.get(id);
+      if (!it?.group || !confirm(t("gitem_remove_confirm", { x: nm(it) }))) return;
+      return groupTask(async () => {
+        try {
+          await unshareInGroup(it.group, it.cid, S.me.key);
+        } catch (e) {
+          if (e?.status !== 404) throw e;
+        }
+        await remove("community", it.id);
+        await loadCommunity();
+        closeSheet();
+        refresh();
+        toast(t("gitem_removed"));
+      });
+    }
     case "group-share": return shareGroup(id, false);
     case "group-copy": return shareGroup(id, true);
     case "group-leave": {
@@ -1713,7 +1868,7 @@ async function onClick(e) {
       if (!g || !confirm(t(g.role === "owner" ? "group_close_confirm" : "group_leave_confirm", { x: g.name }))) return;
       return groupTask(async () => {
         const { closed } = await leaveGroup(id, S.me.key);
-        forgetGroup(id);
+        await forgetGroup(id);
         closeSheet();
         toast(t(closed ? "group_closed" : "group_left"));
       });
@@ -1894,9 +2049,10 @@ async function onClick(e) {
     }
     case "del-item": {
       const it = S.items.get(id);
-      if (!it || it.community) return;
+      if (!it || external(it)) return;
       if (!confirm(t(SEED_BY_ID.has(id) ? "hide_confirm" : it.pub ? "delete_pub_confirm" : "delete_confirm", { x: nm(it) }))) return;
       if (it.pub && !(await unpublishItem(id, false))) return;
+      for (const gid of Object.keys(it.gshare || {})) if (!(await unshareItem(id, gid, false))) return;
       if (SEED_BY_ID.has(id)) {
         await put("items", { id, hidden: true });
         S.hidden++;

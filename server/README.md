@@ -134,8 +134,8 @@ in the browser console (local addresses only; see `src/sync.js`), then reload.
 
 ## Groups (added 2026-12, step 1)
 
-Practice crews: create a group, invite with a link, see the members, leave. Code: `groups.js` and the shared validator
-`../src/groupcheck.js`. Two new tables (`groups`, `group_members`), nothing public: every route needs the Bearer key,
+Practice crews: create a group, invite with a link, see the members, share flows and figures only with them, leave. Code: `groups.js` and the shared validator
+`../src/groupcheck.js`. Three new tables (`groups`, `group_members`, `group_items`), nothing public: every route needs the Bearer key,
 and reading a group needs membership.
 
 - Creating returns the group id and a random invite secret once; only `sha256(secret)` is stored. The invite link is
@@ -171,3 +171,8 @@ As for community flows, plus `npx wrangler d1 execute acrolog --local --file mig
 - `GET /v1/groups/:id` → `{ id, name, created, role, members: [{ handle, name, role, joined, me }] }` (members only).
 - `POST /v1/groups/:id/members` with `{ secret, name }` → `{ ok, group }` (join, or change your name in it).
 - `DELETE /v1/groups/:id/members/me` → `{ ok, closed }` (`closed: true` when the owner left and the group was deleted).
+- `GET /v1/groups/:id/items` → `{ items: [{ id, ...flow, mine, created, updated }] }` (members only, max 200).
+- `POST /v1/groups/:id/items` with a flow or figure (same JSON and limits as community flows) → `{ id, updated }`.
+- `PUT /v1/groups/:id/items/:item` (who shared it) / `DELETE /v1/groups/:id/items/:item` (who shared it, or the owner).
+- Group items are not in `/v1/flows`. `POST`/`PUT /v1/flows` answers `403 group_only` when the flow matches (kind, name,
+  steps or category, video) a group item shared by someone else. Leaving a group removes your items; closing removes all.

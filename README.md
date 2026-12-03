@@ -36,8 +36,10 @@ no build step, vanilla ES modules, IndexedDB on the device, no server, works off
   (`…#join=<id>.<secret>`) to send to your jam, class or festival crew; opening it (or pasting it) joins with the name you
   choose. Each group shows its members; leaving removes you, and the organiser leaving closes the group for everyone.
   Members only, nothing public; the server stores the group name, members' chosen names and `sha256` of the invite
-  secret. Needs the sync Worker with migration 0003 (see [server/README.md](server/README.md)). Shared progress, group
-  flows and comments come next.
+  secret. **Share a flow or figure only with a group**: open one you made → *Share with a group*; members see it in the
+  group and can track or copy it, but only you can update it, stop sharing it or take it to the community (the server
+  refuses a community publish of someone else's group item). Leaving removes what you shared. Needs the sync Worker with
+  migration 0003 (see [server/README.md](server/README.md)). Shared progress and comments come next.
 - **Roadmap**: shared progress and comments in groups, sharing own videos: see [docs/ROADMAP.md](docs/ROADMAP.md).
 - **Easy to use**: a short welcome on first run (language, roles, how tracking works), a **list / grid** switch on
   Figures and Flows (grid cards show the photo, the YouTube frame if thumbnails are on, or a generated icon; remembered per
