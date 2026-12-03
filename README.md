@@ -36,7 +36,7 @@ no build step, vanilla ES modules, IndexedDB on the device, no server, works off
   (`…#join=<id>.<secret>`) to send to your jam, class or festival crew; opening it (or pasting it) joins with the name you
   choose. Each group shows its members; leaving removes you, and the organiser leaving closes the group for everyone.
   Members only, nothing public; the server stores the group name, members' chosen names and `sha256` of the invite
-  secret. **Share a flow or figure only with a group**: open one you made → *Share with a group*; members see it in the
+  secret. **Share a flow or figure only with a group**: any built-in or own one → *Share with a group* in its sheet, or tick the group in the editor when creating or editing; members see it in the
   group and can track or copy it, but only you can update it, stop sharing it or take it to the community (the server
   refuses a community publish of someone else's group item). Each group has a **board** for messages, and every
   shared item has **comments**; members only, 500 characters, and **deleted automatically after 30 days** (shared
