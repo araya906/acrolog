@@ -26,7 +26,7 @@ no build step, vanilla ES modules, IndexedDB on the device, no server, works off
   with no links to resend. Off by default; turning it off deletes your copy from the server. Backups carry your profile.
 - **Community flows and figures (optional)**: publish a flow or figure you created (open it → *Share with the community*,
   or tick it in the editor) and anyone can get it in Flows → **Community** or Figures → **Community**, where it can be
-  tracked like any other (your photos and videos are never uploaded); updates and removals reach everyone the next
+  tracked like any other (your photos are never uploaded); updates and removals reach everyone the next
   time they check. Only the flow (built-in figures as steps) and your name are shared, signed with your sync key so only
   you can update or unpublish it. Report anything wrong or unsafe: a flow is hidden after reports from several people.
   Needs the sync Worker (see [server/README.md](server/README.md)); downloading sends nothing about you, and the app checks
@@ -45,10 +45,10 @@ no build step, vanilla ES modules, IndexedDB on the device, no server, works off
   next, 44 px touch targets, visible focus rings and AA-contrast status colours in light and dark mode.
 - **Search everywhere**: Figures, Flows (names, steps, #hashtags, descriptions, community authors), Log (partners,
   figures, notes, dates) and Friends; accent- and case-insensitive.
-- **Your own photos and videos**: add a photo or clip from your gallery or camera to any figure or flow (also while
-  creating or editing your own), or start from one (Figures → *+ New figure from my photo or video*, Flows → *+ New flow
-  from my video*). Photos are shrunk to 1280 px. Stored as it is on the phone (IndexedDB, up to 250 MB a clip), played with the
-  built-in player, never uploaded and not part of the JSON backup.
+- **Your own photos**: add a photo from your gallery or camera to any figure or flow (also while creating or editing
+  your own), or start from one (Figures → *+ New figure from my photo*). Shrunk to 1280 px, kept on the phone, never
+  uploaded. Uploading your own video files was removed on 2026-12-03: put the clip on YouTube (unlisted) or Instagram and
+  use its link as the video. Clips saved before that still play from the phone and can be deleted.
 - **Share links into the app**: on Android, Instagram, YouTube or any app → Share → AcroLog opens *Link received*:
   make it a new flow or figure (the link becomes its video), attach it to one you have, or keep it for later.
 - **Log**: practice sessions with date, minutes, partners, what you practised, how it went and notes.
