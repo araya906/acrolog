@@ -32,7 +32,13 @@ no build step, vanilla ES modules, IndexedDB on the device, no server, works off
   Needs the sync Worker (see [server/README.md](server/README.md)); downloading sends nothing about you, and the app checks
   on start only after you asked for community flows once (a setting you can turn off). The flow editor has a
   *Share with the community when I save* tick box (off by default), so you choose per flow whether it is uploaded.
-- **Roadmap**: groups with shared progress and comments, sharing own videos: see [docs/ROADMAP.md](docs/ROADMAP.md).
+- **Groups (optional, first step)**: Friends → **Groups** → *Create a group* gives an invite link
+  (`…#join=<id>.<secret>`) to send to your jam, class or festival crew; opening it (or pasting it) joins with the name you
+  choose. Each group shows its members; leaving removes you, and the organiser leaving closes the group for everyone.
+  Members only, nothing public; the server stores the group name, members' chosen names and `sha256` of the invite
+  secret. Needs the sync Worker with migration 0003 (see [server/README.md](server/README.md)). Shared progress, group
+  flows and comments come next.
+- **Roadmap**: shared progress and comments in groups, sharing own videos: see [docs/ROADMAP.md](docs/ROADMAP.md).
 - **Easy to use**: a short welcome on first run (language, roles, how tracking works), a **list / grid** switch on
   Figures and Flows (grid cards show the photo, the YouTube frame if thumbnails are on, or a generated icon; remembered per
   tab), a quick **+ Log** button, minute presets and *Same as last time* in the log, empty states that say what to do
