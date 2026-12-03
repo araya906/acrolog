@@ -11,7 +11,9 @@
 // The snapshot is the same data the share link already carries.
 //
 // Community flows (flows anyone can publish and everyone can download): /v1/flows…, see flows.js.
+// Groups (practice crews, members only): /v1/groups…, see groups.js.
 import { flowsRoute } from "./flows.js";
+import { groupsRoute } from "./groups.js";
 
 const ID_RE = /^[0-9a-f]{32}$/;
 const MAX_BODY = 64 * 1024;
@@ -37,6 +39,8 @@ async function route(req, env) {
   if (!parts.length && req.method === "GET") return json({ ok: true, app: "acrolog-sync", v: 1 });
 
   if (parts[0] === "v1" && (parts[1] === "flows" || parts[1] === "mod")) return flowsRoute(req, env, url, parts, { json, sha256 });
+
+  if (parts[0] === "v1" && parts[1] === "groups") return groupsRoute(req, env, url, parts, { json, sha256 });
 
   if (parts[0] === "v1" && parts[1] === "snaps" && parts.length === 2 && req.method === "GET") {
     const ids = [...new Set((url.searchParams.get("ids") || "").split(",").filter((id) => ID_RE.test(id)))].slice(0, 100);

@@ -1,0 +1,90 @@
+// End-to-end test of the groups API against a LOCAL Worker (never the live one). Same setup as flows.test.mjs, plus
+// npx wrangler d1 execute acrolog --local --file migrations/0003_groups.sql
+// then: node --test test/groups.test.mjs        (BASE=http://127.0.0.1:8787 by default)
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { cleanGroup, cleanMine, parseInvite, inviteLink } from "../../src/groupcheck.js";
+
+const BASE = process.env.BASE || "http://127.0.0.1:8787";
+if (/workers\.dev|https:/.test(BASE)) throw new Error("Run these tests against a local Worker only.");
+const rnd = () => "k" + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2) + Date.now();
+const A = rnd(), B = rnd(), C = rnd();
+
+async function call(path, { method = "GET", key, body } = {}) {
+  const res = await fetch(BASE + path, {
+    method,
+    headers: { Origin: "http://localhost:8124", ...(key && { Authorization: "Bearer " + key }), ...(body !== undefined && { "Content-Type": "application/json" }) },
+    body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body)
+  });
+  return { status: res.status, body: await res.json().catch(() => null) };
+}
+
+let gid, secret;
+
+test("needs a key; validates the name", async () => {
+  assert.equal((await call("/v1/groups")).status, 401);
+  assert.equal((await call("/v1/groups", { method: "POST", body: { name: "x", member: "y" } })).status, 401);
+  assert.equal((await call("/v1/groups", { method: "POST", key: A, body: { name: "  ‮ ", member: "Ane" } })).body.error, "bad_name");
+  assert.equal((await call("/v1/groups", { method: "POST", key: A, body: { name: "Crew", member: "" } })).body.error, "bad_member");
+  assert.equal((await call("/v1/groups", { method: "POST", key: A, body: "{nope" })).body.error, "bad_json");
+});
+
+test("create: returns id and secret once; creator is the owner", async () => {
+  const r = await call("/v1/groups", { method: "POST", key: A, body: { name: "Tuesday <b>jam</b>\n crew", member: "Ane" } });
+  assert.equal(r.status, 201);
+  ({ id: gid, secret } = r.body);
+  assert.match(gid, /^g[0-9a-f]{15}$/);
+  assert.match(secret, /^[A-Za-z0-9_-]{32}$/);
+  const link = inviteLink("https://example.org/acrolog/", gid, secret);
+  assert.deepEqual(parseInvite(link), { id: gid, secret });
+  const g = await call("/v1/groups/" + gid, { key: A });
+  assert.equal(g.status, 200);
+  const c = cleanGroup(g.body);
+  assert.equal(c.name, "Tuesday <b>jam</b> crew"); // cleaned to one line; escaped by the app on render
+  assert.equal(c.role, "owner");
+  assert.equal(c.members.length, 1);
+  assert.equal(c.members[0].me, true);
+  assert.ok(!JSON.stringify(g.body).includes(A) && !("owner" in g.body) && !("secret_hash" in g.body));
+});
+
+test("non-members can't read; wrong secret can't join", async () => {
+  assert.equal((await call("/v1/groups/" + gid, { key: B })).status, 403);
+  assert.equal((await call(`/v1/groups/${gid}/members`, { method: "POST", key: B, body: { secret: "x".repeat(32), name: "Bo" } })).body.error, "bad_secret");
+  assert.equal((await call(`/v1/groups/g000000000000000/members`, { method: "POST", key: B, body: { secret, name: "Bo" } })).status, 404);
+  assert.equal((await call("/v1/groups/nope", { key: B })).status, 400);
+});
+
+test("join with the secret, rename by joining again, list my groups", async () => {
+  const j = await call(`/v1/groups/${gid}/members`, { method: "POST", key: B, body: { secret, name: "Bo" } });
+  assert.equal(j.status, 200);
+  assert.equal(cleanGroup(j.body.group).members.length, 2);
+  await call(`/v1/groups/${gid}/members`, { method: "POST", key: B, body: { secret, name: "Bo B." } });
+  const g = cleanGroup((await call("/v1/groups/" + gid, { key: B })).body);
+  assert.equal(g.role, "member");
+  assert.deepEqual(g.members.map((m) => [m.name, m.role, m.me]), [["Ane", "owner", false], ["Bo B.", "member", true]]);
+  const handles = new Set(g.members.map((m) => m.handle));
+  assert.equal(handles.size, 2);
+  const mine = (await call("/v1/groups", { key: B })).body.groups.map(cleanMine);
+  assert.deepEqual(mine, [{ id: gid, name: g.name, role: "member", count: 2 }]);
+});
+
+test("a member leaves; the owner leaving closes the group", async () => {
+  await call(`/v1/groups/${gid}/members`, { method: "POST", key: C, body: { secret, name: "Cai" } });
+  const l = await call(`/v1/groups/${gid}/members/me`, { method: "DELETE", key: C });
+  assert.deepEqual(l.body, { ok: true, closed: false });
+  assert.equal((await call("/v1/groups/" + gid, { key: C })).status, 403);
+  const o = await call(`/v1/groups/${gid}/members/me`, { method: "DELETE", key: A });
+  assert.deepEqual(o.body, { ok: true, closed: true });
+  assert.equal((await call("/v1/groups/" + gid, { key: B })).status, 404);
+  assert.deepEqual((await call("/v1/groups", { key: B })).body.groups, []);
+});
+
+test("cleanGroup and parseInvite reject junk", () => {
+  assert.equal(cleanGroup({ id: "g1", name: "x", created: 1 }), null);
+  assert.equal(cleanGroup({ id: "g0123456789abcde", name: "x", created: 9e15 }), null);
+  const g = cleanGroup({ id: "g0123456789abcde", name: "x", created: 5, role: "admin", members: [{ handle: "zz" }, { handle: "0123456789abcdef", name: "‮", joined: 9e99, me: "yes" }] });
+  assert.deepEqual(g.members, [{ handle: "0123456789abcdef", name: "?", role: "member", joined: 5, me: false }]);
+  assert.equal(g.role, "member");
+  assert.equal(parseInvite("#join=g0123456789abcde.short"), null);
+  assert.equal(parseInvite("#join=g0123456789abcde." + "a".repeat(33)), null);
+});

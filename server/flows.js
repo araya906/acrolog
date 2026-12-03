@@ -51,8 +51,8 @@ export async function flowsRoute(req, env, url, parts, { json, sha256 }) {
   return json({ error: "not_found" }, 404);
 }
 
-const bearer = (req) => (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
-const day = () => new Date().toISOString().slice(0, 10);
+export const bearer = (req) => (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
+export const day = () => new Date().toISOString().slice(0, 10);
 
 async function list(env, url, json) {
   const since = Math.max(0, Math.floor(Number(url.searchParams.get("since")) || 0));
@@ -70,7 +70,7 @@ async function list(env, url, json) {
     200, { "Cache-Control": "no-store" });
 }
 
-async function readBody(req, max, json) {
+export async function readBody(req, max, json) {
   const len = Number(req.headers.get("Content-Length") || 0);
   if (len > max) return { error: json({ error: "too_big" }, 413) };
   const text = await req.text();
@@ -83,7 +83,7 @@ async function readBody(req, max, json) {
 }
 
 // Counts one action against a daily budget; refuses when over it (or too soon after the last one, if minMs).
-async function spend(env, who, kind, perDay, minMs = 0) {
+export async function spend(env, who, kind, perDay, minMs = 0) {
   const now = Date.now(), d = day();
   const row = await env.DB.prepare("SELECT day, n, last FROM limits WHERE who = ? AND kind = ?").bind(who, kind).first();
   const n = row && row.day === d ? row.n : 0;

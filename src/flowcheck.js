@@ -11,7 +11,8 @@ const LANG_RE = /^(en|es|eu)$/;
 
 // Control characters, bidi overrides and zero-width characters out; whitespace collapsed (newlines kept in desc).
 const BAD = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f​-‏‪-‮⁠-⁩﻿]/g;
-const line = (v, max) => (typeof v === "string" ? v.normalize("NFC").replace(BAD, "").replace(/\s+/g, " ").trim().slice(0, max) : "");
+export const cleanLine = (v, max) => (typeof v === "string" ? v.normalize("NFC").replace(BAD, "").replace(/\s+/g, " ").trim().slice(0, max) : "");
+const line = cleanLine;
 const para = (v, max) => (typeof v === "string"
   ? v.normalize("NFC").replace(/\r\n?/g, "\n").replace(BAD, "").replace(/[ \t\n]*\n[ \t\n]*\n[ \t\n]*/g, "\n\n").replace(/[ \t]+/g, " ").trim().slice(0, max)
   : "");
