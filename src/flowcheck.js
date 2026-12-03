@@ -13,9 +13,10 @@ const LANG_RE = /^(en|es|eu)$/;
 const BAD = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f​-‏‪-‮⁠-⁩﻿]/g;
 export const cleanLine = (v, max) => (typeof v === "string" ? v.normalize("NFC").replace(BAD, "").replace(/\s+/g, " ").trim().slice(0, max) : "");
 const line = cleanLine;
-const para = (v, max) => (typeof v === "string"
+export const cleanPara = (v, max) => (typeof v === "string"
   ? v.normalize("NFC").replace(/\r\n?/g, "\n").replace(BAD, "").replace(/[ \t\n]*\n[ \t\n]*\n[ \t\n]*/g, "\n\n").replace(/[ \t]+/g, " ").trim().slice(0, max)
   : "");
+const para = cleanPara;
 
 // Video links: https YouTube or Instagram only (the app can play those), no credentials, bounded length.
 const VIDEO_HOSTS = new Set(["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "instagram.com", "www.instagram.com"]);

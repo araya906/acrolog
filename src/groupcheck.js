@@ -1,7 +1,7 @@
 // Groups (practice crews): the validator shared by the app (src/groups.js) and the sync Worker (server/groups.js).
 // A group has a server-made id and a random invite secret; the invite link is <app>#join=<id>.<secret>.
 // Everything here comes from other people: keep only well-formed, bounded values. Pure: no DOM, no storage, no network.
-import { cleanLine, cleanListed } from "./flowcheck.js";
+import { cleanLine, cleanListed, cleanPara, CID_RE } from "./flowcheck.js";
 
 export const GID_RE = /^g[0-9a-f]{15}$/;           // group id (made by the server)
 export const SECRET_RE = /^[A-Za-z0-9_-]{32}$/;   // invite secret (24 random bytes, base64url)
@@ -60,4 +60,20 @@ export function cleanGroupItem(o) {
   const f = cleanListed(o);
   if (!f || f.gone) return null;
   return { ...f, mine: o.mine === true };
+}
+
+// Messages: on the group board (target "") or comments on an item shared in the group (target = its id).
+// Members only, at most 500 characters, and deleted automatically 30 days after they were written.
+export const MID_RE = /^m[0-9a-f]{15}$/;
+export const MSG = { text: 500, page: 100, ttl: 30 * 864e5 };
+export const cleanMsgText = (v) => cleanPara(v, MSG.text);
+export const okTarget = (t) => t === "" || CID_RE.test(t || "");
+
+// One entry of GET /v1/groups/:id/messages → { id, target, text, name, mine, created }, or null.
+export function cleanMessage(o) {
+  if (!o || !MID_RE.test(o.id || "") || !okTarget(o.target ?? "")) return null;
+  const text = cleanMsgText(o.text);
+  const created = Number(o.created);
+  if (!text || !okTime(created)) return null;
+  return { id: o.id, target: o.target || "", text, name: cleanMemberName(o.name) || "?", mine: o.mine === true, created };
 }
