@@ -7,6 +7,8 @@ import { today, weekly, streakWeeks, totals, practice, statusOf, statusCounts, s
 import { SNAP_KEY, encodeSnap, decodeSnap, snapFromText, buildSnap, validateSnap, together, compare, sameName } from "./social.js";
 import { syncConfigured, syncUrl, pushSnap, pullSnaps, deleteSnap, newKey, sidFor } from "./sync.js";
 import { toItem, itemId, fetchCommunity, publishFlow, unpublishFlow, reportFlow } from "./community.js";
+import { createGroup, joinGroup, getGroup, myGroups, leaveGroup } from "./groups.js";
+import { GID_RE, SECRET_RE, GLIMITS, parseInvite, inviteLink, cleanGroupName, cleanMemberName } from "./groupcheck.js";
 import { cleanFlow, cleanVideo } from "./flowcheck.js";
 import { FIG_IDS } from "./catalog.js";
 
@@ -45,7 +47,9 @@ const S = {
   thumbs: getSetting("thumbs", false), // show YouTube video thumbnails (loaded from i.ytimg.com)
   AP: null, // Acropedia library, loaded on first use
   lib: { q: "", tag: "", n: LIB_PAGE },
-  view: { figures: "list", flows: "list", ...getSetting("view", {}) } // list or grid, per tab
+  view: { figures: "list", flows: "list", ...getSetting("view", {}) }, // list or grid, per tab
+  groups: cleanGroups(getSetting("groups", [])), // [{ id, secret, name, role, count }]: groups you are in (src/groups.js)
+  groupView: new Map() // id → the group as last fetched (members), only while the app is open
 };
 let t = makeT(S.lang);
 
@@ -650,6 +654,16 @@ function renderSheet() {
     const r = S.refs.find((x) => x.id === S.sheet.ref);
     if (!r) return closeSheet();
     $("#sheet-body").innerHTML = sharedSheet(r);
+  } else if (type === "group") {
+    const html = groupSheet(S.sheet.id);
+    if (!html) return closeSheet();
+    $("#sheet-body").innerHTML = html;
+  } else if (type === "group-new") {
+    if (!$("#group-name")) $("#sheet-body").innerHTML = groupNewSheet();
+    else $$('#sheet-body [data-act="group-create"]').forEach((b) => { b.disabled = groupBusy; });
+  } else if (type === "group-join") {
+    if (!$("#group-member")) $("#sheet-body").innerHTML = groupJoinSheet();
+    else $$('#sheet-body [data-act="group-join"]').forEach((b) => { b.disabled = groupBusy; });
   } else if (type === "link") {
     $("#sheet-body").innerHTML = sheetTop(t("share_title")) + `<p class="hint">${esc(t("link_manual"))}</p>
       <textarea readonly rows="5" class="mono" data-act-select>${esc(S.sheet.url)}</textarea>`;
@@ -1068,6 +1082,146 @@ function renderFriends() {
       <span class="item-top"><b>${esc(p.name)}</b><span class="hint">${esc(t(p.n === 1 ? "n_session" : "n_sessions", { n: p.n }))}</span></span>
       <span class="item-sub">${esc(t("last_on", { d: fmtDate(p.last) }))}</span></button>`).join("")
     || `<p class="hint">${esc(t(fq && counts.size ? "none_match" : "no_partners"))}</p>`;
+  renderGroups();
+}
+
+// ---------- groups (practice crews; optional, needs the sync Worker: server/groups.js) ----------
+// Kept locally: id, invite secret (to show the invite link again), name, your role and the member count.
+function cleanGroups(list) {
+  return (Array.isArray(list) ? list : []).filter((g) => g && GID_RE.test(g.id || "") && SECRET_RE.test(g.secret || ""))
+    .slice(0, GLIMITS.joined).map((g) => ({ id: g.id, secret: g.secret, name: cleanGroupName(g.name) || "?",
+      role: g.role === "owner" ? "owner" : "member", count: Math.min(GLIMITS.members, Math.max(1, Math.floor(Number(g.count)) || 1)) }));
+}
+
+function saveGroups() {
+  S.groups = cleanGroups(S.groups);
+  setSetting("groups", S.groups);
+}
+
+function rememberGroup(id, secret, g) {
+  const rest = S.groups.filter((x) => x.id !== id);
+  S.groups = [...rest, { id, secret, name: g.name, role: g.role, count: g.members?.length || 1 }];
+  S.groupView.set(id, g);
+  saveGroups();
+}
+
+function forgetGroup(id) {
+  S.groups = S.groups.filter((g) => g.id !== id);
+  S.groupView.delete(id);
+  saveGroups();
+}
+
+const groupLink = (g) => inviteLink(`${location.origin}${location.pathname}`, g.id, g.secret);
+
+function groupError(e) {
+  const known = { slow_down: "comm_slow", too_many: "group_too_many", full: "group_full", bad_secret: "group_bad_link",
+    bad_invite: "group_bad_link", not_found: "group_gone", not_member: "group_not_member", bad_name: "group_need_name", bad_member: "group_need_name" }[e?.message];
+  if (known) return t(known);
+  return e?.status ? t("comm_err_detail", { x: e.message }) : t("group_err");
+}
+
+function renderGroups() {
+  const card = $("#groups-card");
+  card.hidden = !syncConfigured();
+  if (card.hidden) return;
+  const named = !!S.me?.name;
+  card.innerHTML = `<h2>${esc(t("groups_title"))}</h2>
+    <p class="hint">${esc(t("groups_intro"))}</p>
+    <div class="items">${S.groups.map((g) => `<button type="button" class="item" data-act="group" data-id="${esc(g.id)}">
+      <span class="item-top"><b>${esc(g.name)}</b>${g.role === "owner" ? `<span class="hint">${esc(t("group_owner"))}</span>` : ""}</span>
+      <span class="item-sub">${esc(t("group_members", { n: g.count }))}</span></button>`).join("")
+      || `<p class="hint">${esc(t("groups_none"))}</p>`}</div>
+    ${named ? `<button type="button" class="btn primary wide mt" data-act="group-new" ${groupBusy ? "disabled" : ""}>${esc(t("group_new"))}</button>`
+      : `<p class="alert warn">${esc(t("groups_name_first"))}</p>`}
+    <div class="inline mt"><input id="group-link" type="url" inputmode="url" autocomplete="off" placeholder="${esc(t("group_link_ph"))}" aria-label="${esc(t("group_link_ph"))}">
+      <button type="button" class="btn small" data-act="group-paste">${esc(t("group_join_btn"))}</button></div>`;
+}
+
+let groupBusy = false;
+async function groupTask(fn) {
+  if (groupBusy) return;
+  groupBusy = true;
+  try {
+    await ensureKey();
+    return await fn();
+  } catch (e) {
+    toast(groupError(e));
+    if (e?.message === "not_found" || e?.message === "not_member") {
+      const id = S.sheet?.id;
+      if (id) forgetGroup(id);
+      if (S.sheet?.type === "group") closeSheet();
+    }
+  } finally {
+    groupBusy = false;
+    renderGroups();
+    renderSheet();
+  }
+}
+
+// An invite link (opened, shared to AcroLog or pasted): join, or open the group if you are already in it.
+function receiveInvite(inv) {
+  goto("friends");
+  if (!syncConfigured()) return toast(t("group_err"));
+  if (S.groups.some((g) => g.id === inv.id)) return openGroup(inv.id);
+  openSheet({ type: "group-join", id: inv.id, secret: inv.secret });
+}
+
+function openGroup(id) {
+  if (!S.groupView.has(id)) refreshGroup(id); // sets groupBusy first, so the sheet opens on "Loading…"
+  openSheet({ type: "group", id });
+}
+
+const refreshGroup = (id) => groupTask(async () => {
+  const g = await getGroup(id, S.me.key);
+  const mine = S.groups.find((x) => x.id === id);
+  if (mine) rememberGroup(id, mine.secret, g);
+});
+
+function groupSheet(id) {
+  const local = S.groups.find((g) => g.id === id);
+  if (!local) return "";
+  const g = S.groupView.get(id);
+  const owner = local.role === "owner";
+  const members = g ? `<h3>${esc(t("group_members", { n: g.members.length }))}</h3>
+    <ul class="members">${g.members.map((m) => `<li><b>${esc(m.name)}</b>${m.me ? ` <span class="hint">(${esc(t("group_you"))})</span>` : ""}${m.role === "owner" ? ` <span class="badge">${esc(t("group_owner"))}</span>` : ""}</li>`).join("")}</ul>`
+    : `<p class="hint" aria-live="polite">${esc(t(groupBusy ? "group_loading" : "group_err"))}</p>`;
+  return sheetTop(local.name) + `
+    ${owner ? `<p class="hint">${esc(t("group_by_you"))}</p>` : ""}
+    <h3>${esc(t("group_invite_title"))}</h3>
+    <p class="hint">${esc(t("group_invite_hint"))}</p>
+    <div class="row"><button type="button" class="btn primary" data-act="group-share" data-id="${esc(id)}">${esc(t("group_share"))}</button>
+      <button type="button" class="btn ghost" data-act="group-copy" data-id="${esc(id)}">${esc(t("copy_link"))}</button></div>
+    ${members}
+    <div class="row mt"><button type="button" class="btn small" data-act="group-refresh" data-id="${esc(id)}" ${groupBusy ? "disabled aria-busy=\"true\"" : ""}>${esc(t("group_refresh"))}</button>
+      <button type="button" class="btn small danger" data-act="group-leave" data-id="${esc(id)}">${esc(t(owner ? "group_close" : "group_leave"))}</button></div>
+    <p class="hint">${esc(t(owner ? "group_close_hint" : "group_leave_hint"))}</p>`;
+}
+
+const groupNewSheet = () => sheetTop(t("group_new_title")) + `
+  <label><span>${esc(t("group_name"))}</span><input id="group-name" maxlength="${GLIMITS.name}" autocomplete="off" placeholder="${esc(t("group_name_ph"))}"></label>
+  <p class="hint">${esc(t("group_new_hint"))}</p>
+  <button type="button" class="btn primary wide" data-act="group-create" ${groupBusy ? "disabled aria-busy=\"true\"" : ""}>${esc(t("group_create"))}</button>`;
+
+const groupJoinSheet = () => sheetTop(t("group_join_title")) + `
+  <p class="hint">${esc(t("group_join_text"))}</p>
+  <label><span>${esc(t("group_your_name"))}</span><input id="group-member" maxlength="${GLIMITS.member}" autocomplete="nickname" value="${esc(S.me?.name || getSetting("groupMember", ""))}"></label>
+  <button type="button" class="btn primary wide" data-act="group-join" ${groupBusy ? "disabled aria-busy=\"true\"" : ""}>${esc(t("group_join_btn"))}</button>`;
+
+async function shareGroup(id, copyOnly) {
+  const g = S.groups.find((x) => x.id === id);
+  if (!g) return;
+  const url = groupLink(g);
+  try {
+    if (!copyOnly && navigator.share) {
+      await navigator.share({ title: "AcroLog", text: t("group_share_text", { x: g.name }), url });
+    } else {
+      await navigator.clipboard.writeText(url);
+      toast(t("link_copied"));
+    }
+  } catch (e) {
+    if (e?.name === "AbortError") return;
+    openSheet({ type: "link", url });
+  }
 }
 
 // Chips for a list of ids; entries you don't have yet (a friend's library pick) can be added with one tap.
@@ -1547,6 +1701,50 @@ async function onClick(e) {
       const fr = friendOf(b.dataset.name);
       return openSheet(fr ? { type: "friend", id: fr.id } : { type: "partner", name: b.dataset.name });
     }
+    case "group": return openGroup(id);
+    case "group-new": return openSheet({ type: "group-new" });
+    case "group-paste": {
+      const inv = parseInvite($("#group-link").value);
+      if (!inv) return toast(t("group_bad_link"));
+      $("#group-link").value = "";
+      return receiveInvite(inv);
+    }
+    case "group-create": {
+      const name = cleanGroupName($("#group-name")?.value);
+      if (!name) return toast(t("group_need_name"));
+      return groupTask(async () => {
+        const member = S.me?.name || name;
+        const { id: gid, secret } = await createGroup(name, member, S.me.key);
+        rememberGroup(gid, secret, { name, role: "owner", members: [{ handle: "0".repeat(16), name: cleanMemberName(member), role: "owner", joined: Date.now(), me: true }] });
+        S.sheet = { type: "group", id: gid };
+        toast(t("group_created"));
+      });
+    }
+    case "group-join": {
+      const { id: gid, secret } = S.sheet || {};
+      const name = cleanMemberName($("#group-member")?.value);
+      if (!name) return toast(t("group_need_name"));
+      return groupTask(async () => {
+        const g = await joinGroup(gid, secret, name, S.me.key);
+        rememberGroup(gid, secret, g);
+        setSetting("groupMember", name); // offered again next time you join
+        S.sheet = { type: "group", id: gid };
+        toast(t("group_joined", { x: g.name }));
+      });
+    }
+    case "group-refresh": return refreshGroup(id);
+    case "group-share": return shareGroup(id, false);
+    case "group-copy": return shareGroup(id, true);
+    case "group-leave": {
+      const g = S.groups.find((x) => x.id === id);
+      if (!g || !confirm(t(g.role === "owner" ? "group_close_confirm" : "group_leave_confirm", { x: g.name }))) return;
+      return groupTask(async () => {
+        const { closed } = await leaveGroup(id, S.me.key);
+        forgetGroup(id);
+        closeSheet();
+        toast(t(closed ? "group_closed" : "group_left"));
+      });
+    }
     case "friend-paste": {
       const code = snapFromText($("#friend-link").value);
       if (!code) return toast(t("friend_bad"));
@@ -1772,6 +1970,7 @@ async function onClick(e) {
       const data = await exportAll();
       // Your profile (and sync key) moves with the backup, so a new phone keeps the same identity for friends.
       if (S.me) Object.assign(data, { me: S.me, sync: S.sync });
+      if (S.groups.length) data.groups = S.groups; // with their invite secrets, so a restored phone can still invite
       const blob = new Blob([JSON.stringify(data, null, 1)], { type: "application/json" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
@@ -1795,7 +1994,10 @@ async function onClick(e) {
         clearTimeout(pushTimer);
         try { await deleteSnap(S.me.sid, S.me.key); } catch { toast(t("sync_off_offline")); }
       }
-      // Your published community flows are removed from the server too.
+      // You leave your groups (the ones you created are closed), and your published community flows are removed.
+      if (S.me?.key && syncConfigured()) for (const g of S.groups) await leaveGroup(g.id, S.me.key).catch(() => {});
+      S.groups = [];
+      S.groupView.clear();
       for (const it of [...S.items.values()].filter((i) => i.pub)) await unpublishItem(it.id, false).catch(() => {});
       await clearAll();
       S.me = null;
@@ -1922,6 +2124,10 @@ async function onChange(e) {
         S.sync = !!data.sync && !!S.me.key && !!S.me.sid;
         setSetting("sync", S.sync);
       }
+      if (Array.isArray(data.groups)) {
+        S.groups = cleanGroups([...S.groups, ...data.groups.filter((g) => !S.groups.some((x) => x.id === g?.id))]);
+        saveGroups();
+      }
       await load();
       renderAll();
       toast(t("imported", { n }));
@@ -1940,6 +2146,8 @@ async function handleShare() {
   history.replaceState(null, "", location.pathname + "#figures");
   const code = snapFromText(raw);
   if (code) return receiveSnap(code);
+  const inv = parseInvite(raw);
+  if (inv) return receiveInvite(inv);
   const url = findUrl(raw);
   if (!url) return;
   const note = (q.get("title") || "").trim();
@@ -1950,6 +2158,11 @@ async function handleShare() {
 
 // A friend's link opens the app at ./#add=<snapshot>.
 function onHash() {
+  const inv = parseInvite(location.hash);
+  if (inv) {
+    history.replaceState(null, "", location.pathname + "#friends");
+    return receiveInvite(inv);
+  }
   const code = snapFromText(location.hash);
   if (!code) return goto(location.hash.slice(1));
   receiveSnap(code); // goes to the Friends tab (and replaces the long hash)
@@ -1959,9 +2172,12 @@ async function init() {
   await load();
   renderAll();
   const incoming = snapFromText(location.hash);
-  goto(incoming ? "friends" : location.hash.slice(1) || "figures");
+  const invite = parseInvite(location.hash);
+  if (invite) history.replaceState(null, "", location.pathname + "#friends");
+  goto(incoming || invite ? "friends" : location.hash.slice(1) || "figures");
   await handleShare();
   if (incoming) receiveSnap(incoming);
+  else if (invite) receiveInvite(invite);
   else if (!S.sheet && !getSetting("onboarded", false) && !S.sessions.length && !S.progress.size) openSheet({ type: "welcome" });
   else setSetting("onboarded", true);
   document.addEventListener("click", onClick);
