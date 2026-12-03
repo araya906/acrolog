@@ -51,7 +51,8 @@ const S = {
   groups: cleanGroups(getSetting("groups", [])), // [{ id, secret, name, role, count }]: groups you are in (src/groups.js)
   groupView: new Map(), // id → the group as last fetched (members), only while the app is open
   msgs: new Map(), // "<group>|<target>" → { list, loading, err }: board ("" target) and comments, only while open
-  msgDraft: {} // "<group>|<target>" → text being written (kept across re-renders)
+  msgDraft: {}, // "<group>|<target>" → text being written (kept across re-renders)
+  gshares: getSetting("gshares", {}) // item id → { group id: { cid, at } }: where your flows and figures are shared in groups
 };
 let t = makeT(S.lang);
 
@@ -134,6 +135,7 @@ async function load() {
   S.progress = new Map(progress.map((p) => [p.id, p]));
   S.sessions = sessions;
   S.refs = refs;
+  for (const i of items) if (i?.gshare && !S.gshares[i.id]) S.gshares[i.id] = i.gshare; // first version (2026-12-03)
   await loadCommunity();
   sortData();
 }
@@ -235,7 +237,7 @@ function itemCard(it) {
   const sub = [it.kind === "fig" ? t("cat_" + it.cat) : t("ft_" + it.type)];
   if (it.community) sub.push(t("comm_by", { x: it.by || "?" }));
   if (it.group) sub.push(t("gitem_by_short", { g: groupName(it.group), x: it.by || "?" }));
-  if (it.gshare && Object.keys(it.gshare).length) sub.push(t("gshare_short"));
+  if (Object.keys(gshareOf(it.id)).length) sub.push(t("gshare_short"));
   if (it.pub) sub.push(t("comm_shared"));
   if (nrefs) sub.push(t("n_refs", { n: nrefs }));
   if (pr) sub.push(t("n_practiced", { n: pr.count }));
@@ -1135,7 +1137,7 @@ async function forgetGroup(id) {
   S.groupView.delete(id);
   saveGroups();
   await storeGroupItems(id, []);
-  for (const it of [...S.items.values()].filter((i) => i.gshare?.[id])) await setGshare(it, id, null);
+  for (const it of [...S.items.values()].filter((i) => gshareOf(i.id)[id])) await setGshare(it, id, null);
   await loadCommunity();
   refresh();
 }
@@ -1215,7 +1217,7 @@ async function syncGroup(id) {
   await storeGroupItems(id, items.filter((f) => !f.mine));
   // Your shares the server no longer has (removed by the organiser) stop showing as shared.
   const live = new Set(items.filter((f) => f.mine).map((f) => f.id));
-  for (const it of [...S.items.values()].filter((i) => i.gshare?.[id] && !live.has(i.gshare[id].cid))) await setGshare(it, id, null);
+  for (const it of [...S.items.values()].filter((i) => gshareOf(i.id)[id] && !live.has(gshareOf(i.id)[id].cid))) await setGshare(it, id, null);
   await loadCommunity();
   refresh();
 }
@@ -1226,15 +1228,20 @@ async function storeGroupItems(gid, list) {
   if (list.length) await put("community", list.map((f) => ({ ...toItem(f), id: "gi-" + f.id, community: false, group: gid })));
 }
 
+// Kept as a setting (not on the item), so built-in flows and figures can be shared without becoming edited copies.
+const gshareOf = (id) => S.gshares[id] || {};
 async function setGshare(it, gid, val) {
-  const rec = { ...it, gshare: { ...(it.gshare || {}) } };
-  if (val) rec.gshare[gid] = val;
-  else delete rec.gshare[gid];
-  if (!Object.keys(rec.gshare).length) delete rec.gshare;
-  await put("items", rec);
-  S.items.set(rec.id, rec);
-  return rec;
+  const cur = { ...gshareOf(it.id) };
+  if (val) cur[gid] = val;
+  else delete cur[gid];
+  if (Object.keys(cur).length) S.gshares[it.id] = cur;
+  else delete S.gshares[it.id];
+  setSetting("gshares", S.gshares);
+  return it;
 }
+
+// Which flows and figures can be shared in a group: built-in or yours, not someone else's.
+const groupShareable = (it) => ["flow", "fig"].includes(it?.kind) && !external(it) && !it.fromGroup;
 
 const groupName = (gid) => S.groups.find((g) => g.id === gid)?.name || t("groups_title");
 
@@ -1242,11 +1249,11 @@ const groupName = (gid) => S.groups.find((g) => g.id === gid)?.name || t("groups
 async function shareItem(id, gid) {
   const it = S.items.get(id);
   const g = S.groups.find((x) => x.id === gid);
-  if (!it || !g || external(it) || it.fromGroup) return;
+  if (!g || !groupShareable(it)) return;
   const flow = await sharePayload(it);
   if (!flow) return;
   return groupTask(async () => {
-    const prev = it.gshare?.[gid]?.cid || "";
+    const prev = gshareOf(id)[gid]?.cid || "";
     let res;
     try {
       res = await shareInGroup(gid, flow, S.me.key, prev);
@@ -1262,7 +1269,7 @@ async function shareItem(id, gid) {
 
 async function unshareItem(id, gid, ask = true) {
   const it = S.items.get(id);
-  const sh = it?.gshare?.[gid];
+  const sh = it && gshareOf(id)[gid];
   if (!sh) return true;
   if (ask && !confirm(t("gshare_stop_confirm", { x: nm(it), g: groupName(gid) }))) return false;
   try {
@@ -1280,11 +1287,16 @@ async function unshareItem(id, gid, ask = true) {
 
 // On one of your own flows or figures: where it is shared in your groups, and sharing it in another one.
 function groupShareBox(it) {
-  if (!["flow", "fig"].includes(it.kind) || !it.id.startsWith("u-") || !syncConfigured() || !S.groups.length) return "";
-  const shared = S.groups.filter((g) => it.gshare?.[g.id]);
-  const rest = S.groups.filter((g) => !it.gshare?.[g.id]);
+  if (!groupShareable(it) || !syncConfigured()) return "";
+  if (!S.groups.length) {
+    return `<div class="sync-box"><h3>${esc(t("gshare_title"))}</h3><p class="hint">${esc(t("gshare_nogroups"))}</p>
+      <button type="button" class="btn small" data-act="goto-groups">${esc(t("gshare_to_groups"))}</button></div>`;
+  }
+  const gs = gshareOf(it.id);
+  const shared = S.groups.filter((g) => gs[g.id]);
+  const rest = S.groups.filter((g) => !gs[g.id]);
   return `<div class="sync-box"><h3>${esc(t("gshare_title"))}</h3><p class="hint">${esc(t("gshare_hint"))}</p>
-    ${shared.map((g) => { const sh = it.gshare[g.id]; const stale = (it.updated || "") > (sh.at || "");
+    ${shared.map((g) => { const sh = gs[g.id]; const stale = (it.updated || "") > (sh.at || "");
       return `<p class="hint"><b>${esc(t("gshare_in", { g: g.name, d: fmtDate(String(sh.at).slice(0, 10)) }))}</b></p>
       ${stale ? `<p class="alert warn">${esc(t("comm_stale"))}</p>` : ""}
       <div class="row">${stale ? `<button type="button" class="btn small primary" data-act="gshare" data-id="${esc(it.id)}" data-g="${esc(g.id)}" ${groupBusy ? "disabled" : ""}>${esc(t("gshare_update"))}</button>` : ""}
@@ -1398,7 +1410,7 @@ function groupSheet(id) {
 
 function groupItemsHtml(gid) {
   const theirs = sortItems([...S.items.values()].filter((i) => i.group === gid));
-  const mine = sortItems([...S.items.values()].filter((i) => i.gshare?.[gid]));
+  const mine = sortItems([...S.items.values()].filter((i) => gshareOf(i.id)[gid]));
   const row = (it, you) => `<li><button type="button" class="link" data-act="open" data-id="${esc(it.id)}">${esc(nm(it))}</button>
     <span class="hint">${esc(t(it.kind === "fig" ? "tab_figures" : "tab_flows"))} · ${esc(you ? t("group_you") : it.by || "?")}</span></li>`;
   return `<h3>${esc(t("group_items_title"))}</h3>
@@ -1533,6 +1545,9 @@ function editorSheet(e) {
     ${e.id.startsWith("u-") && syncConfigured() ? `<div class="sync-box">
       <label class="check"><input type="checkbox" id="e-share" ${e.share ?? !!e.pub ? "checked" : ""}><span>${esc(t(e.pub ? "e_share_update" : "e_share"))}</span></label>
       <p class="hint">${esc(t(flow ? "e_share_hint" : "e_share_hint_fig"))}</p></div>` : ""}
+    ${groupShareable(e) && syncConfigured() ? `<fieldset class="sync-box"><legend>${esc(t("gshare_title"))}</legend>
+      ${S.groups.length ? S.groups.map((g) => `<label class="check"><input type="checkbox" data-e-group="${esc(g.id)}" ${(e.groupsWant ? e.groupsWant.includes(g.id) : !!gshareOf(e.id)[g.id]) ? "checked" : ""}><span>${esc(t("e_gshare", { g: g.name }))}</span></label>`).join("")
+        + `<p class="hint">${esc(t("gshare_hint"))}</p>` : `<p class="hint">${esc(t("gshare_nogroups"))}</p>`}</fieldset>` : ""}
     <p class="alert err" id="e-err" hidden></p>
     <button type="button" class="btn primary wide" data-act="save-item">${esc(t("save"))}</button>`;
 }
@@ -1549,6 +1564,7 @@ function readEditor() {
   const v = $("#e-video").value.trim();
   e.video = v ? findUrl(v) || "" : "";
   if ($("#e-share")) e.share = $("#e-share").checked;
+  if ($$("[data-e-group]").length) e.groupsWant = $$("[data-e-group]").filter((c) => c.checked).map((c) => c.dataset.eGroup);
   return e;
 }
 
@@ -1567,7 +1583,6 @@ async function saveItem() {
   if (e.ext) rec.ext = e.ext;
   if (e.safety) rec.safety = e.safety;
   if (e.pub) Object.assign(rec, { pub: e.pub, pubAt: e.pubAt });
-  if (e.gshare) rec.gshare = e.gshare; // where it is shared in your groups
   if (e.fromGroup) rec.fromGroup = e.fromGroup; // a copy from a group stays unshareable
   if (e.kind === "flow") Object.assign(rec, { type: e.type, steps: e.steps });
   else rec.cat = e.cat;
@@ -1583,6 +1598,13 @@ async function saveItem() {
   refresh();
   openSheet({ type: "item", id: rec.id });
   if (e.share) await publishItem(rec.id, { ask: false });
+  // Groups ticked in the editor: share there (or update it), and stop sharing where it was unticked.
+  if (e.groupsWant) {
+    const was = gshareOf(rec.id);
+    for (const gid of e.groupsWant) if (!was[gid] || (rec.updated || "") > (was[gid].at || "")) await shareItem(rec.id, gid);
+    for (const gid of Object.keys(was)) if (!e.groupsWant.includes(gid)) await unshareItem(rec.id, gid, false);
+    renderSheet();
+  }
 }
 
 async function deleteVideos(target) {
@@ -1923,6 +1945,10 @@ async function onClick(e) {
     case "group-refresh": return refreshGroup(id);
     case "gshare": return shareItem(id, b.dataset.g || $("#gshare-sel")?.value);
     case "gshare-stop": return unshareItem(id, b.dataset.g);
+    case "goto-groups":
+      closeSheet();
+      goto("friends");
+      return $("#groups-card")?.scrollIntoView({ block: "start" });
     case "msg-send": return sendMessage(b.dataset.g, b.dataset.t || "");
     case "msg-del": {
       if (!confirm(t("msg_del_confirm"))) return;
@@ -2142,7 +2168,7 @@ async function onClick(e) {
       if (!it || external(it)) return;
       if (!confirm(t(SEED_BY_ID.has(id) ? "hide_confirm" : it.pub ? "delete_pub_confirm" : "delete_confirm", { x: nm(it) }))) return;
       if (it.pub && !(await unpublishItem(id, false))) return;
-      for (const gid of Object.keys(it.gshare || {})) if (!(await unshareItem(id, gid, false))) return;
+      for (const gid of Object.keys(gshareOf(id))) if (!(await unshareItem(id, gid, false))) return;
       if (SEED_BY_ID.has(id)) {
         await put("items", { id, hidden: true });
         S.hidden++;
@@ -2190,6 +2216,7 @@ async function onClick(e) {
       // Your profile (and sync key) moves with the backup, so a new phone keeps the same identity for friends.
       if (S.me) Object.assign(data, { me: S.me, sync: S.sync });
       if (S.groups.length) data.groups = S.groups; // with their invite secrets, so a restored phone can still invite
+      if (Object.keys(S.gshares).length) data.gshares = S.gshares;
       const blob = new Blob([JSON.stringify(data, null, 1)], { type: "application/json" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
@@ -2217,6 +2244,7 @@ async function onClick(e) {
       if (S.me?.key && syncConfigured()) for (const g of S.groups) await leaveGroup(g.id, S.me.key).catch(() => {});
       S.groups = [];
       S.groupView.clear();
+      S.gshares = {};
       for (const it of [...S.items.values()].filter((i) => i.pub)) await unpublishItem(it.id, false).catch(() => {});
       await clearAll();
       S.me = null;
@@ -2333,6 +2361,14 @@ async function onChange(e) {
       if (Array.isArray(data.groups)) {
         S.groups = cleanGroups([...S.groups, ...data.groups.filter((g) => !S.groups.some((x) => x.id === g?.id))]);
         saveGroups();
+        if (data.gshares && typeof data.gshares === "object") {
+          for (const [iid, m] of Object.entries(data.gshares)) {
+            const ok = Object.fromEntries(Object.entries(m || {}).filter(([g, v]) => GID_RE.test(g) && /^c[0-9a-f]{15}$/.test(v?.cid || ""))
+              .map(([g, v]) => [g, { cid: v.cid, at: String(v.at || "").slice(0, 30) }]));
+            if (Object.keys(ok).length && !S.gshares[iid]) S.gshares[iid] = ok;
+          }
+          setSetting("gshares", S.gshares);
+        }
       }
       await load();
       renderAll();
