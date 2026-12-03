@@ -26,23 +26,31 @@ no build step, vanilla ES modules, IndexedDB on the device, no server, works off
   with no links to resend. Off by default; turning it off deletes your copy from the server. Backups carry your profile.
 - **Community flows and figures (optional)**: publish a flow or figure you created (open it → *Share with the community*,
   or tick it in the editor) and anyone can get it in Flows → **Community** or Figures → **Community**, where it can be
-  tracked like any other (your photos and videos are never uploaded); updates and removals reach everyone the next
+  tracked like any other (your photos are never uploaded); updates and removals reach everyone the next
   time they check. Only the flow (built-in figures as steps) and your name are shared, signed with your sync key so only
   you can update or unpublish it. Report anything wrong or unsafe: a flow is hidden after reports from several people.
   Needs the sync Worker (see [server/README.md](server/README.md)); downloading sends nothing about you, and the app checks
   on start only after you asked for community flows once (a setting you can turn off). The flow editor has a
   *Share with the community when I save* tick box (off by default), so you choose per flow whether it is uploaded.
-- **Roadmap**: groups with shared progress and comments, sharing own videos: see [docs/ROADMAP.md](docs/ROADMAP.md).
+- **Groups (optional, first step)**: Friends → **Groups** → *Create a group* gives an invite link
+  (`…#join=<id>.<secret>`) to send to your jam, class or festival crew; opening it (or pasting it) joins with the name you
+  choose. Each group shows its members; leaving removes you, and the organiser leaving closes the group for everyone.
+  Members only, nothing public; the server stores the group name, members' chosen names and `sha256` of the invite
+  secret. **Share a flow or figure only with a group**: open one you made → *Share with a group*; members see it in the
+  group and can track or copy it, but only you can update it, stop sharing it or take it to the community (the server
+  refuses a community publish of someone else's group item). Leaving removes what you shared. Needs the sync Worker with
+  migration 0003 (see [server/README.md](server/README.md)). Shared progress and comments come next.
+- **Roadmap**: shared progress and comments in groups, sharing own videos: see [docs/ROADMAP.md](docs/ROADMAP.md).
 - **Easy to use**: a short welcome on first run (language, roles, how tracking works), a **list / grid** switch on
   Figures and Flows (grid cards show the photo, the YouTube frame if thumbnails are on, or a generated icon; remembered per
   tab), a quick **+ Log** button, minute presets and *Same as last time* in the log, empty states that say what to do
   next, 44 px touch targets, visible focus rings and AA-contrast status colours in light and dark mode.
 - **Search everywhere**: Figures, Flows (names, steps, #hashtags, descriptions, community authors), Log (partners,
   figures, notes, dates) and Friends; accent- and case-insensitive.
-- **Your own photos and videos**: add a photo or clip from your gallery or camera to any figure or flow (also while
-  creating or editing your own), or start from one (Figures → *+ New figure from my photo or video*, Flows → *+ New flow
-  from my video*). Photos are shrunk to 1280 px. Stored as it is on the phone (IndexedDB, up to 250 MB a clip), played with the
-  built-in player, never uploaded and not part of the JSON backup.
+- **Your own photos**: add a photo from your gallery or camera to any figure or flow (also while creating or editing
+  your own), or start from one (Figures → *+ New figure from my photo*). Shrunk to 1280 px, kept on the phone, never
+  uploaded. Uploading your own video files was removed on 2026-12-03: put the clip on YouTube (unlisted) or Instagram and
+  use its link as the video. Clips saved before that still play from the phone and can be deleted.
 - **Share links into the app**: on Android, Instagram, YouTube or any app → Share → AcroLog opens *Link received*:
   make it a new flow or figure (the link becomes its video), attach it to one you have, or keep it for later.
 - **Log**: practice sessions with date, minutes, partners, what you practised, how it went and notes.

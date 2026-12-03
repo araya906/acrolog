@@ -26,7 +26,7 @@
       <div class="card inbox" id="inbox" hidden></div>
       <div class="row new-row">
         <button type="button" class="btn primary" data-act="new-fig" data-i18n="new_fig"></button>
-        <label class="btn file"><span data-i18n="new_fig_media"></span><input type="file" accept="image/*,video/*" data-change="new-fig-media"></label>
+        <label class="btn file"><span data-i18n="new_fig_media"></span><input type="file" accept="image/*" data-change="new-fig-media"></label>
       </div>
       <p class="hint" data-i18n="new_media_hint"></p>
       <input id="fig-q" type="search" autocomplete="off" data-i18n-ph="search_ph" data-i18n-aria="search_ph">
@@ -41,9 +41,7 @@
       <p class="hint" data-i18n="flows_intro"></p>
       <div class="row new-row">
         <button type="button" class="btn primary" data-act="new-flow" data-i18n="new_flow"></button>
-        <label class="btn file"><span data-i18n="new_flow_video"></span><input type="file" accept="video/*" data-change="new-flow-video"></label>
       </div>
-      <p class="hint" data-i18n="new_flow_video_hint"></p>
       <input id="flow-q" type="search" autocomplete="off" data-i18n-ph="search_flows_ph" data-i18n-aria="search_flows_ph">
       <div class="filters" id="flow-types"></div>
       <div class="list-head"><p class="hint" id="flow-count" aria-live="polite"></p><div class="viewtog" data-view="flows"></div></div>
@@ -111,6 +109,7 @@
           <button type="button" class="btn small" data-act="friend-paste" data-i18n="add"></button></div>
         <p class="hint" data-i18n="friends_how"></p>
       </div>
+      <div class="card" id="groups-card" hidden></div>
       <div class="card"><h2 data-i18n="log_partners_title"></h2><p class="hint" data-i18n="log_partners_hint"></p><div class="items" id="log-partners"></div></div>
     </section>
 

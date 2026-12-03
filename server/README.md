@@ -131,3 +131,48 @@ in the browser console (local addresses only; see `src/sync.js`), then reload.
   instead of `type`/`steps`. It is stored in the same `flows` table (no migration). Apps from before skip figures.
 - `DELETE /v1/flows/:id` (author), `POST /v1/flows/:id/report` with `{ reason }`.
 - `GET /v1/mod/flows?state=hidden|live|deleted`, `POST /v1/mod/flows/:id` with `{ action }` (moderator).
+
+## Groups (added 2026-12, step 1)
+
+Practice crews: create a group, invite with a link, see the members, share flows and figures only with them, leave. Code: `groups.js` and the shared validator
+`../src/groupcheck.js`. Three new tables (`groups`, `group_members`, `group_items`), nothing public: every route needs the Bearer key,
+and reading a group needs membership.
+
+- Creating returns the group id and a random invite secret once; only `sha256(secret)` is stored. The invite link is
+  `https://araya906.github.io/acrolog/#join=<id>.<secret>`. Anyone with it can join.
+- Members are stored by sync id, which is never returned; others see a per-group handle (`sha256(group:member)`, 16 hex).
+- Limits: group name 60, member name 40, 100 members a group, 20 groups created and 50 joined per person; 30 group
+  writes a day per person and 300 per network.
+- The owner leaving deletes the group and all memberships. *Delete all my data* in the app leaves every group.
+
+### Deploy it (owner, once)
+
+From this `server/` folder:
+
+```powershell
+npx wrangler d1 execute acrolog --remote --file migrations/0003_groups.sql
+```
+
+```powershell
+npx wrangler deploy
+```
+
+The migration only creates tables (`IF NOT EXISTS`). Until it runs, the app's Groups card shows a server error when used.
+
+### Test locally
+
+As for community flows, plus `npx wrangler d1 execute acrolog --local --file migrations/0003_groups.sql`, then
+`node --test test/groups.test.mjs`.
+
+### Groups API
+
+- `GET /v1/groups` → `{ groups: [{ id, name, role, count }] }` (the groups you are in).
+- `POST /v1/groups` with `{ name, member }` → `{ id, secret, created }`.
+- `GET /v1/groups/:id` → `{ id, name, created, role, members: [{ handle, name, role, joined, me }] }` (members only).
+- `POST /v1/groups/:id/members` with `{ secret, name }` → `{ ok, group }` (join, or change your name in it).
+- `DELETE /v1/groups/:id/members/me` → `{ ok, closed }` (`closed: true` when the owner left and the group was deleted).
+- `GET /v1/groups/:id/items` → `{ items: [{ id, ...flow, mine, created, updated }] }` (members only, max 200).
+- `POST /v1/groups/:id/items` with a flow or figure (same JSON and limits as community flows) → `{ id, updated }`.
+- `PUT /v1/groups/:id/items/:item` (who shared it) / `DELETE /v1/groups/:id/items/:item` (who shared it, or the owner).
+- Group items are not in `/v1/flows`. `POST`/`PUT /v1/flows` answers `403 group_only` when the flow matches (kind, name,
+  steps or category, video) a group item shared by someone else. Leaving a group removes your items; closing removes all.

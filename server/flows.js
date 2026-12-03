@@ -18,6 +18,7 @@
 // A flow is hidden automatically once REPORT_LIMIT (default 3) different networks have reported it; the moderator
 // (MOD_KEY, a Worker secret) can show it again, hide or delete it.
 import { cleanFlow, CID_RE, LIMITS } from "../src/flowcheck.js";
+import { fingerprint } from "../src/groupcheck.js";
 
 const PAGE = 200;
 const MAX_LIVE_PER_AUTHOR = 50;
@@ -51,8 +52,8 @@ export async function flowsRoute(req, env, url, parts, { json, sha256 }) {
   return json({ error: "not_found" }, 404);
 }
 
-const bearer = (req) => (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
-const day = () => new Date().toISOString().slice(0, 10);
+export const bearer = (req) => (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
+export const day = () => new Date().toISOString().slice(0, 10);
 
 async function list(env, url, json) {
   const since = Math.max(0, Math.floor(Number(url.searchParams.get("since")) || 0));
@@ -70,7 +71,7 @@ async function list(env, url, json) {
     200, { "Cache-Control": "no-store" });
 }
 
-async function readBody(req, max, json) {
+export async function readBody(req, max, json) {
   const len = Number(req.headers.get("Content-Length") || 0);
   if (len > max) return { error: json({ error: "too_big" }, 413) };
   const text = await req.text();
@@ -83,7 +84,7 @@ async function readBody(req, max, json) {
 }
 
 // Counts one action against a daily budget; refuses when over it (or too soon after the last one, if minMs).
-async function spend(env, who, kind, perDay, minMs = 0) {
+export async function spend(env, who, kind, perDay, minMs = 0) {
   const now = Date.now(), d = day();
   const row = await env.DB.prepare("SELECT day, n, last FROM limits WHERE who = ? AND kind = ?").bind(who, kind).first();
   const n = row && row.day === d ? row.n : 0;
@@ -104,6 +105,11 @@ async function save(req, env, id, author, ip, json) {
   } catch (e) {
     return json({ error: e.message || "bad_flow" }, 400);
   }
+  // Shared only in a group by someone else: only its author can take it to the community (see groups.js).
+  try {
+    const hit = await env.DB.prepare("SELECT 1 AS x FROM group_items WHERE fp = ? AND author != ? LIMIT 1").bind(fingerprint(flow), author).first();
+    if (hit) return json({ error: "group_only" }, 403);
+  } catch {} // no group_items table before migration 0003
   let row = null;
   if (id) {
     row = await env.DB.prepare("SELECT author, state, created FROM flows WHERE id = ?").bind(id).first();
