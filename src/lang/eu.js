@@ -159,7 +159,7 @@ export default {
   privacy_points: [
     "Konturik gabe, jarraipenik gabe, iragarkirik gabe.",
     "Zure aurrerapena, saioak, estekak eta argazkiak gailu honetako nabigatzailean geratzen dira. AcroLog-ek ez du zerbitzaririk behar: zure Lagunen estekan partekatzen duzuna bakarrik ateratzen da telefonotik, eta bidaltzen diezun pertsonei bakarrik.",
-    "Instalatu ondoren, aplikazioa zure telefonotik irekitzen da eta ez du bere kabuz Interneteko eskaerarik egiten. Internet erabiltzen da esteka bat sakatzean, bideo bat Ikusi / Aurrebista egitean, Eguneraketak bilatzean, bideoen miniaturak aktibatzean, lagunekin sinkronizazio automatikoa aktibatzean (orduan AcroLog sinkronizazio-zerbitzariarekin hitz egiten du aplikazioa irekitzean eta aldaketen ondoren), edo komunitateko fluxuak erabiltzean (ikus behean).",
+    "Instalatu ondoren, aplikazioa zure telefonotik irekitzen da eta, irekitzean edo pantailara itzultzean, aplikazioaren helbideari berari (GitHub Pages) bertsio berririk dagoen galdetzen dio soilik. Bestela, internet erabiltzen da esteka bat sakatzean, bideo bat Ikusi / Aurrebista egitean, bideoen miniaturak aktibatzean, lagunekin sinkronizazio automatikoa aktibatzean (orduan AcroLog sinkronizazio-zerbitzariarekin hitz egiten du aplikazioa irekitzean eta aldaketen ondoren), edo komunitateko fluxuak erabiltzean (ikus behean).",
     "Komunitateko fluxuak eta figurak: bat argitaratzen duzunean, bere izena, deskribapena, mota edo kategoria, maila, urratsak, bideo-esteka eta zure profileko izena zerbitzarian gordetzen dira eta edonork ikus ditzake. Zure aurrerapena, saioak, oharrak, argazkiak eta bideoak ez dira inoiz bidaltzen. Desargitaratzeak zerbitzaritik kentzen du. Komunitatetik deskargatzeak ez du ezer bidaltzen.",
     "Taldeak: taldearen izena, kideek aukeratutako izenak, nor dagoen, bertan partekatutako fluxu eta figurak (komunitateko fluxuen eremu berak) eta taulako mezuak eta iruzkinak AcroLog zerbitzarian gordetzen dira, eta kideek bakarrik ikus ditzakete. Mezuak eta iruzkinak automatikoki ezabatzen dira idatzi eta 30 egunera. Irtetean zu, partekatu duzuna eta idatzi duzuna kentzen dira; sortutako talde bat ixteak dena ezabatzen du. Zure argazkiak ez dira inoiz bidaltzen.",
     "Aplikazioa desinstalatzeak edo gunearen datuak garbitzeak dena ezabatzen du: gorde babeskopia bat."
@@ -168,8 +168,10 @@ export default {
   delete_all_confirm: "Gailu honetako aurrerapen, saio, esteka eta figura pertsonal guztiak ezabatu? Ezin da desegin.",
   deleted_all: "Datu guztiak ezabatu dira",
   update_title: "Eguneraketak",
-  update_hint: "Aplikazioak lineaz kanpo funtzionatzen du osorik eta ez du bertsio berririk bilatzen bere kabuz.",
+  update_hint: "Aplikazioa irekitzen den bakoitzean (internetarekin) bertsio berririk dagoen begiratzen du eta instalatzen du. Lineaz kanpo ere osorik dabil.",
   update_btn: "Bilatu eguneraketak",
+  update_ready: "Bertsio berria prest.",
+  update_reload: "Berriz kargatu",
   update_found: "Bertsio berria aurkitu da, berriz kargatzen…",
   update_latest: "Azken bertsioa duzu.",
   update_offline: "Ez dago konexiorik. Saiatu berriz linean zaudenean.",

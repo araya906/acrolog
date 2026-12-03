@@ -158,7 +158,7 @@ export default {
   privacy_points: [
     "Sin cuentas, sin seguimiento, sin anuncios.",
     "Tu progreso, sesiones, enlaces y fotos se quedan en este navegador y este dispositivo. AcroLog no tiene servidor: solo sale lo que tú compartes con tu enlace de Amigos, y va únicamente a quien se lo envíes.",
-    "Una vez instalada, la app se abre desde tu móvil y no hace ninguna petición a internet por sí sola. Solo se usa internet al pulsar un enlace, Ver / Vista previa de un vídeo, Buscar actualizaciones, si activas las miniaturas de vídeo si activas la sincronización con amigos (entonces contacta con el servidor de sincronización de AcroLog al abrirse y tras cada cambio) o si usas los flows de la comunidad (ver abajo).",
+    "Una vez instalada, la app se abre desde tu móvil y, al abrirse o volver a la pantalla, solo pregunta a la propia dirección de la app (GitHub Pages) si hay una versión nueva. Por lo demás, solo se usa internet al pulsar un enlace, Ver / Vista previa de un vídeo, si activas las miniaturas de vídeo si activas la sincronización con amigos (entonces contacta con el servidor de sincronización de AcroLog al abrirse y tras cada cambio) o si usas los flows de la comunidad (ver abajo).",
     "Flows y figuras de la comunidad: al publicar uno, su nombre, descripción, tipo o categoría, nivel, pasos, enlace de vídeo y tu nombre de perfil se guardan en el servidor de AcroLog y cualquiera puede verlos. Tu progreso, sesiones, notas, fotos y vídeos nunca se envían. Despublicarlo lo borra del servidor. Descargar de la comunidad no envía nada sobre ti.",
     "Grupos: el nombre del grupo, los nombres que elige cada miembro, quién está, los flows y figuras compartidos en él (los mismos campos que los flows de la comunidad) y los mensajes del tablón y comentarios se guardan en el servidor de AcroLog, y solo los miembros pueden verlos. Los mensajes y comentarios se borran solos 30 días después de escribirlos. Al salir se quitan tu nombre, lo que compartiste y lo que escribiste; cerrar un grupo que creaste lo borra todo. Tus fotos nunca se envían.",
     "Desinstalar la app o borrar los datos del sitio los elimina: guarda una copia."
@@ -167,8 +167,10 @@ export default {
   delete_all_confirm: "¿Borrar de este dispositivo todo el progreso, sesiones, enlaces y figuras propias? No se puede deshacer.",
   deleted_all: "Datos borrados",
   update_title: "Actualizaciones",
-  update_hint: "La app funciona sin conexión y no busca nuevas versiones por sí sola.",
+  update_hint: "Cada vez que se abre la app (con internet) busca una versión nueva y la instala. Sigue funcionando sin conexión.",
   update_btn: "Buscar actualizaciones",
+  update_ready: "Nueva versión lista.",
+  update_reload: "Recargar",
   update_found: "Nueva versión encontrada, recargando…",
   update_latest: "Tienes la última versión.",
   update_offline: "Sin conexión. Inténtalo cuando estés en línea.",
