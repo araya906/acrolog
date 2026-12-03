@@ -7,8 +7,8 @@ import { today, weekly, streakWeeks, totals, practice, statusOf, statusCounts, s
 import { SNAP_KEY, encodeSnap, decodeSnap, snapFromText, buildSnap, validateSnap, together, compare, sameName } from "./social.js";
 import { syncConfigured, syncUrl, pushSnap, pullSnaps, deleteSnap, newKey, sidFor } from "./sync.js";
 import { toItem, itemId, fetchCommunity, publishFlow, unpublishFlow, reportFlow } from "./community.js";
-import { createGroup, joinGroup, getGroup, myGroups, leaveGroup, groupItems, shareInGroup, unshareInGroup } from "./groups.js";
-import { GID_RE, SECRET_RE, GLIMITS, parseInvite, inviteLink, cleanGroupName, cleanMemberName } from "./groupcheck.js";
+import { createGroup, joinGroup, getGroup, myGroups, leaveGroup, groupItems, shareInGroup, unshareInGroup, listMessages, postMessage, deleteMessage } from "./groups.js";
+import { GID_RE, SECRET_RE, GLIMITS, MSG, parseInvite, inviteLink, cleanGroupName, cleanMemberName, cleanMsgText } from "./groupcheck.js";
 import { cleanFlow, cleanVideo } from "./flowcheck.js";
 import { FIG_IDS } from "./catalog.js";
 
@@ -49,7 +49,9 @@ const S = {
   lib: { q: "", tag: "", n: LIB_PAGE },
   view: { figures: "list", flows: "list", ...getSetting("view", {}) }, // list or grid, per tab
   groups: cleanGroups(getSetting("groups", [])), // [{ id, secret, name, role, count }]: groups you are in (src/groups.js)
-  groupView: new Map() // id → the group as last fetched (members), only while the app is open
+  groupView: new Map(), // id → the group as last fetched (members), only while the app is open
+  msgs: new Map(), // "<group>|<target>" → { list, loading, err }: board ("" target) and comments, only while open
+  msgDraft: {} // "<group>|<target>" → text being written (kept across re-renders)
 };
 let t = makeT(S.lang);
 
@@ -629,6 +631,7 @@ const setBackgroundInert = (on) => $$("body > header, body > main, #fab, #tabs")
 
 function openSheet(state) {
   if ($("#sheet").hidden) sheetOpener = document.activeElement;
+  if (state.type === "item" || state.type === "group") S.msgs.clear(); // board and comments: fresh on each open
   S.sheet = state;
   renderSheet();
   $("#sheet").hidden = false;
@@ -1127,6 +1130,7 @@ function rememberGroup(id, secret, g) {
 }
 
 async function forgetGroup(id) {
+  dropThreads(id);
   S.groups = S.groups.filter((g) => g.id !== id);
   S.groupView.delete(id);
   saveGroups();
@@ -1140,7 +1144,7 @@ const groupLink = (g) => inviteLink(`${location.origin}${location.pathname}`, g.
 
 function groupError(e) {
   const known = { slow_down: "comm_slow", too_many: "group_too_many", full: "group_full", bad_secret: "group_bad_link",
-    bad_invite: "group_bad_link", not_found: "group_gone", not_member: "group_not_member", bad_name: "group_need_name", bad_member: "group_need_name" }[e?.message];
+    bad_invite: "group_bad_link", bad_text: "msg_empty", not_found: "group_gone", not_member: "group_not_member", bad_name: "group_need_name", bad_member: "group_need_name" }[e?.message];
   if (known) return t(known);
   return e?.status ? t("comm_err_detail", { x: e.message }) : t("group_err");
 }
@@ -1196,7 +1200,10 @@ function openGroup(id) {
   openSheet({ type: "group", id });
 }
 
-const refreshGroup = (id) => groupTask(() => syncGroup(id));
+const refreshGroup = (id) => groupTask(async () => {
+  await syncGroup(id);
+  dropThreads(id); // board and comments load again
+});
 
 // Members and shared items of a group, from the server (call inside groupTask).
 async function syncGroup(id) {
@@ -1281,7 +1288,8 @@ function groupShareBox(it) {
       return `<p class="hint"><b>${esc(t("gshare_in", { g: g.name, d: fmtDate(String(sh.at).slice(0, 10)) }))}</b></p>
       ${stale ? `<p class="alert warn">${esc(t("comm_stale"))}</p>` : ""}
       <div class="row">${stale ? `<button type="button" class="btn small primary" data-act="gshare" data-id="${esc(it.id)}" data-g="${esc(g.id)}" ${groupBusy ? "disabled" : ""}>${esc(t("gshare_update"))}</button>` : ""}
-        <button type="button" class="btn small ghost" data-act="gshare-stop" data-id="${esc(it.id)}" data-g="${esc(g.id)}">${esc(t("gshare_stop"))}</button></div>`; }).join("")}
+        <button type="button" class="btn small ghost" data-act="gshare-stop" data-id="${esc(it.id)}" data-g="${esc(g.id)}">${esc(t("gshare_stop"))}</button></div>
+      ${threadHtml(g.id, sh.cid, g.role === "owner", shared.length > 1 ? t("comments_in", { g: g.name }) : "")}`; }).join("")}
     ${rest.length ? `<div class="inline"><select id="gshare-sel" aria-label="${esc(t("gshare_pick"))}">${rest.map((g) => opt(g.id, g.name, "")).join("")}</select>
       <button type="button" class="btn small" data-act="gshare" data-id="${esc(it.id)}" ${groupBusy ? "disabled" : ""}>${esc(t("gshare_btn"))}</button></div>` : ""}
   </div>`;
@@ -1294,7 +1302,76 @@ function groupItemBox(it) {
     <p class="hint">${esc(t("gitem_private"))}</p>
     <p class="hint">${esc(t("comm_check_steps"))}</p>
     <div class="row"><button type="button" class="btn small" data-act="comm-copy" data-id="${esc(it.id)}">${esc(t(it.kind === "fig" ? "comm_copy_fig" : "comm_copy"))}</button>
-    ${owner ? `<button type="button" class="btn small danger" data-act="gitem-remove" data-id="${esc(it.id)}">${esc(t("gitem_remove"))}</button>` : ""}</div></div>`;
+    ${owner ? `<button type="button" class="btn small danger" data-act="gitem-remove" data-id="${esc(it.id)}">${esc(t("gitem_remove"))}</button>` : ""}</div>
+    ${threadHtml(it.group, it.cid, owner)}</div>`;
+}
+
+// ---------- group messages: the board (target "") and comments on shared items; gone after 30 days ----------
+const threadKey = (gid, target) => `${gid}|${target}`;
+const dropThreads = (gid) => { for (const k of [...S.msgs.keys()]) if (k.startsWith(gid + "|")) S.msgs.delete(k); };
+const msgTime = (ms) => new Date(ms).toLocaleString(S.lang, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+function threadHtml(gid, target, owner, title = "") {
+  const key = threadKey(gid, target);
+  const th = S.msgs.get(key);
+  if (!th) queueMicrotask(() => loadThread(gid, target));
+  const board = !target;
+  return `<div class="thread" data-thread="${esc(key)}">
+    <h3>${esc(title || t(board ? "board_title" : "comments_title"))}</h3>
+    <p class="hint">${esc(t(board ? "board_hint" : "comments_hint"))}</p>
+    <div class="msgs-list" aria-live="polite">${msgsListHtml(gid, target, owner)}</div>
+    <textarea rows="2" maxlength="${MSG.text}" data-thread-input="${esc(key)}" placeholder="${esc(t(board ? "msg_ph" : "comment_ph"))}" aria-label="${esc(t(board ? "msg_ph" : "comment_ph"))}">${esc(S.msgDraft[key] || "")}</textarea>
+    <button type="button" class="btn small primary" data-act="msg-send" data-g="${esc(gid)}" data-t="${esc(target)}">${esc(t("msg_send"))}</button>
+  </div>`;
+}
+
+function msgsListHtml(gid, target, owner) {
+  const th = S.msgs.get(threadKey(gid, target));
+  if (!th || (th.loading && !th.list)) return `<p class="hint">${esc(t("group_loading"))}</p>`;
+  if (th.err && !th.list) return `<p class="alert err">${esc(th.err)}</p>`;
+  if (!th.list.length) return `<p class="hint">${esc(t(target ? "comments_none" : "msg_none"))}</p>`;
+  return `<ul class="msgs">${th.list.map((m) => `<li><span class="msg-top"><b>${esc(m.name)}</b>${m.mine ? ` <span class="hint">(${esc(t("group_you"))})</span>` : ""}
+      <span class="hint">${esc(msgTime(m.created))}</span>
+      ${m.mine || owner ? `<button type="button" class="x" data-act="msg-del" data-g="${esc(gid)}" data-t="${esc(target)}" data-m="${esc(m.id)}" aria-label="${esc(t("msg_del"))}">×</button>` : ""}</span>
+    <p class="msg-text">${esc(m.text)}</p></li>`).join("")}</ul>`;
+}
+
+// Only the list is redrawn, so what you are typing stays put.
+function paintThread(gid, target) {
+  const key = threadKey(gid, target);
+  const owner = S.groups.find((g) => g.id === gid)?.role === "owner";
+  for (const el of $$("[data-thread]")) if (el.dataset.thread === key) el.querySelector(".msgs-list").innerHTML = msgsListHtml(gid, target, owner);
+}
+
+async function loadThread(gid, target) {
+  const key = threadKey(gid, target);
+  const th = S.msgs.get(key) || {};
+  if (th.loading) return;
+  S.msgs.set(key, { ...th, loading: true });
+  try {
+    await ensureKey();
+    S.msgs.set(key, { list: await listMessages(gid, target, S.me.key) });
+  } catch (e) {
+    S.msgs.set(key, { ...th, loading: false, err: groupError(e) });
+  }
+  paintThread(gid, target);
+}
+
+async function sendMessage(gid, target) {
+  const key = threadKey(gid, target);
+  const box = $$("[data-thread-input]").find((el) => el.dataset.threadInput === key);
+  const text = cleanMsgText(box?.value);
+  if (!text) return toast(t("msg_empty"));
+  try {
+    await ensureKey();
+    await postMessage(gid, target, text, S.me.key);
+  } catch (e) {
+    return toast(groupError(e));
+  }
+  delete S.msgDraft[key];
+  if (box) box.value = "";
+  S.msgs.delete(key);
+  await loadThread(gid, target);
 }
 
 function groupSheet(id) {
@@ -1313,6 +1390,7 @@ function groupSheet(id) {
       <button type="button" class="btn ghost" data-act="group-copy" data-id="${esc(id)}">${esc(t("copy_link"))}</button></div>
     ${members}
     ${g ? groupItemsHtml(id) : ""}
+    ${g ? threadHtml(id, "", owner) : ""}
     <div class="row mt"><button type="button" class="btn small" data-act="group-refresh" data-id="${esc(id)}" ${groupBusy ? "disabled aria-busy=\"true\"" : ""}>${esc(t("group_refresh"))}</button>
       <button type="button" class="btn small danger" data-act="group-leave" data-id="${esc(id)}">${esc(t(owner ? "group_close" : "group_leave"))}</button></div>
     <p class="hint">${esc(t(owner ? "group_close_hint" : "group_leave_hint"))}</p>`;
@@ -1845,6 +1923,18 @@ async function onClick(e) {
     case "group-refresh": return refreshGroup(id);
     case "gshare": return shareItem(id, b.dataset.g || $("#gshare-sel")?.value);
     case "gshare-stop": return unshareItem(id, b.dataset.g);
+    case "msg-send": return sendMessage(b.dataset.g, b.dataset.t || "");
+    case "msg-del": {
+      if (!confirm(t("msg_del_confirm"))) return;
+      try {
+        await ensureKey();
+        await deleteMessage(b.dataset.g, b.dataset.m, S.me.key);
+      } catch (e) {
+        if (e?.status !== 404) return toast(groupError(e));
+      }
+      S.msgs.delete(threadKey(b.dataset.g, b.dataset.t || ""));
+      return loadThread(b.dataset.g, b.dataset.t || "");
+    }
     case "gitem-remove": {
       const it = S.items.get(id);
       if (!it?.group || !confirm(t("gitem_remove_confirm", { x: nm(it) }))) return;
@@ -2309,6 +2399,7 @@ async function init() {
   $("#log-q").addEventListener("input", (e) => { S.logQ = e.target.value; renderLog(); });
   $("#friend-q").addEventListener("input", (e) => { S.friendQ = e.target.value; renderFriends(); });
   document.addEventListener("input", (e) => {
+    if (e.target.dataset?.threadInput) S.msgDraft[e.target.dataset.threadInput] = e.target.value;
     if (e.target.id !== "lib-q") return;
     S.lib.q = e.target.value;
     S.lib.n = LIB_PAGE;

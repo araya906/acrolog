@@ -38,9 +38,11 @@ no build step, vanilla ES modules, IndexedDB on the device, no server, works off
   Members only, nothing public; the server stores the group name, members' chosen names and `sha256` of the invite
   secret. **Share a flow or figure only with a group**: open one you made → *Share with a group*; members see it in the
   group and can track or copy it, but only you can update it, stop sharing it or take it to the community (the server
-  refuses a community publish of someone else's group item). Leaving removes what you shared. Needs the sync Worker with
-  migration 0003 (see [server/README.md](server/README.md)). Shared progress and comments come next.
-- **Roadmap**: shared progress and comments in groups, sharing own videos: see [docs/ROADMAP.md](docs/ROADMAP.md).
+  refuses a community publish of someone else's group item). Each group has a **board** for messages, and every
+  shared item has **comments**; members only, 500 characters, and **deleted automatically after 30 days** (shared
+  flows and figures stay). Leaving removes what you shared and wrote. Needs the sync Worker with migrations 0003 and
+  0004 (see [server/README.md](server/README.md)). Shared progress comes next.
+- **Roadmap**: shared progress in groups, sharing own videos: see [docs/ROADMAP.md](docs/ROADMAP.md).
 - **Easy to use**: a short welcome on first run (language, roles, how tracking works), a **list / grid** switch on
   Figures and Flows (grid cards show the photo, the YouTube frame if thumbnails are on, or a generated icon; remembered per
   tab), a quick **+ Log** button, minute presets and *Same as last time* in the log, empty states that say what to do

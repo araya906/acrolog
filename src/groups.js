@@ -2,7 +2,7 @@
 // with your sync key. Joining sends only the group id, its invite secret and the name you choose for the group.
 // Everything received goes through src/groupcheck.js and is escaped when rendered.
 import { call } from "./sync.js";
-import { GID_RE, SECRET_RE, GLIMITS, cleanGroup, cleanMine, cleanGroupName, cleanMemberName, cleanGroupItem } from "./groupcheck.js";
+import { GID_RE, SECRET_RE, GLIMITS, MID_RE, MSG, cleanGroup, cleanMine, cleanGroupName, cleanMemberName, cleanGroupItem, cleanMessage, cleanMsgText, okTarget } from "./groupcheck.js";
 import { cleanFlow, CID_RE } from "./flowcheck.js";
 
 const auth = (key, body) => ({
@@ -64,4 +64,22 @@ export function shareInGroup(id, flow, key, iid = "") {
 export function unshareInGroup(id, iid, key) {
   if (!GID_RE.test(id) || !CID_RE.test(iid)) throw new Error("bad_id");
   return call(`/v1/groups/${id}/items/${iid}`, { method: "DELETE", ...auth(key) });
+}
+
+// Messages: the group board (target "") or comments on an item shared in the group (target = its id).
+// Deleted on the server 30 days after they were written. → [cleanMessage], oldest first
+export async function listMessages(id, target, key) {
+  if (!GID_RE.test(id) || !okTarget(target)) throw new Error("bad_id");
+  const r = await call(`/v1/groups/${id}/messages${target ? `?target=${target}` : ""}`, auth(key));
+  return (Array.isArray(r.messages) ? r.messages : []).slice(-MSG.page).map(cleanMessage).filter(Boolean);
+}
+
+export function postMessage(id, target, text, key) {
+  if (!GID_RE.test(id) || !okTarget(target)) throw new Error("bad_id");
+  return call(`/v1/groups/${id}/messages`, { method: "POST", ...auth(key, { target, text: cleanMsgText(text) }) });
+}
+
+export function deleteMessage(id, mid, key) {
+  if (!GID_RE.test(id) || !MID_RE.test(mid)) throw new Error("bad_id");
+  return call(`/v1/groups/${id}/messages/${mid}`, { method: "DELETE", ...auth(key) });
 }

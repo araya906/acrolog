@@ -176,3 +176,30 @@ As for community flows, plus `npx wrangler d1 execute acrolog --local --file mig
 - `PUT /v1/groups/:id/items/:item` (who shared it) / `DELETE /v1/groups/:id/items/:item` (who shared it, or the owner).
 - Group items are not in `/v1/flows`. `POST`/`PUT /v1/flows` answers `403 group_only` when the flow matches (kind, name,
   steps or category, video) a group item shared by someone else. Leaving a group removes your items; closing removes all.
+
+## Group messages (added 2026-12, step 3)
+
+A board per group and comments on items shared in it (`group_messages`, migration 0004). Members only, 500 characters,
+cleaned like flow descriptions; authors and the organiser can delete. **Messages are deleted 30 days after they were
+written**: on every messages call of that group, and for all groups once a day by the cron trigger in `wrangler.toml`
+(`[triggers] crons`, handled by `scheduled` in `worker.js`). Shared flows and figures are not touched. Leaving removes
+your messages; stopping sharing an item removes its comments; closing the group removes everything.
+
+- `GET /v1/groups/:id/messages?target=` → `{ messages: [{ id, target, text, name, mine, created }], ttl }` (last 100,
+  oldest first; `target` empty = board, or an item id = its comments).
+- `POST /v1/groups/:id/messages` with `{ target, text }` → `{ id, created }` (200 a day per member, one a second).
+- `DELETE /v1/groups/:id/messages/:msg` (who wrote it, or the organiser).
+
+Deploy (owner, once), from this `server/` folder:
+
+```powershell
+npx wrangler d1 execute acrolog --remote --file migrations/0004_group_messages.sql
+```
+
+```powershell
+npx wrangler deploy
+```
+
+`deploy` also registers the daily cron (Cloudflare dashboard → the Worker → Settings → Triggers shows it). Test locally:
+apply 0004 with `--local`, start `wrangler dev` as above (add `--test-scheduled` to fire the cron with
+`curl "http://127.0.0.1:8787/__scheduled?cron=17+3+*+*+*"`), then `node --test test/messages.test.mjs`.

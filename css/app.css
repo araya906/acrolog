@@ -317,3 +317,10 @@ a { color: var(--accent); }
 .members { list-style: none; padding: 0; margin: 0 0 8px; }
 .members li { padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .members .badge { margin-left: 4px; background: var(--line); color: var(--text); border-radius: 999px; font-size: .75rem; padding: 1px 8px; }
+.thread { margin-top: 12px; }
+.thread textarea { width: 100%; margin: 6px 0; }
+.msgs { list-style: none; padding: 0; margin: 0 0 6px; }
+.msgs li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.msg-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.msg-top .x { margin-left: auto; }
+.msg-text { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
