@@ -125,6 +125,7 @@ export default {
   kpi_solid: "figuras sólidas",
   weekly_title: "Sesiones por semana",
   this_week: "esta semana",
+  weekly_summary: "Sesiones por semana, últimas {n} semanas. Total: {total}. Semana con más: {max}. Esta semana: {now}.",
   next_title: "Para trabajar ahora",
   why_going: "En progreso",
   why_next: "Siguiente nivel",

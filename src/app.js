@@ -1380,7 +1380,10 @@ function weeklyChart(weeks) {
     return `<rect x="${x}" y="${y}" width="${bw - 6}" height="${Math.max(h, 1)}" rx="3" class="${w.count ? "bar" : "bar0"}"><title>${esc(fmtDate(w.week))}: ${w.count}</title></rect>`
       + (w.count ? `<text x="${x + (bw - 6) / 2}" y="${y - 4}" text-anchor="middle">${w.count}</text>` : "");
   }).join("");
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t("weekly_title"))}">${bars}
+  // role="img" hides the bars from screen readers, so the label carries the numbers.
+  const summary = t("weekly_summary", { n: weeks.length, total: weeks.reduce((a, w) => a + w.count, 0),
+    max: Math.max(0, ...weeks.map((w) => w.count)), now: weeks[weeks.length - 1].count });
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(summary)}">${bars}
     <text x="4" y="${H - 3}" class="axis">${esc(fmtDate(weeks[0].week))}</text>
     <text x="${W - 4}" y="${H - 3}" class="axis" text-anchor="end">${esc(t("this_week"))}</text></svg>`;
 }
