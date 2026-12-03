@@ -19,3 +19,17 @@ CREATE TABLE IF NOT EXISTS group_members (
   PRIMARY KEY (group_id, member)
 );
 CREATE INDEX IF NOT EXISTS group_members_member ON group_members (member);
+
+-- Flows and figures shared only inside a group (same validated JSON as community flows). Members only.
+CREATE TABLE IF NOT EXISTS group_items (
+  group_id TEXT NOT NULL,
+  id TEXT NOT NULL,                    -- "c" + 15 hex chars, made by the server
+  author TEXT NOT NULL,                -- sync id of who shared it; never returned (the API says "mine" instead)
+  data TEXT NOT NULL,                  -- the validated flow or figure JSON
+  fp TEXT NOT NULL,                    -- fingerprint (src/groupcheck.js): community publishing refuses a match by someone else
+  created INTEGER NOT NULL,
+  updated INTEGER NOT NULL,
+  PRIMARY KEY (group_id, id)
+);
+CREATE INDEX IF NOT EXISTS group_items_fp ON group_items (fp);
+CREATE INDEX IF NOT EXISTS group_items_author ON group_items (author);

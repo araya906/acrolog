@@ -3,7 +3,7 @@
 // then: node --test test/groups.test.mjs        (BASE=http://127.0.0.1:8787 by default)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanGroup, cleanMine, parseInvite, inviteLink } from "../../src/groupcheck.js";
+import { cleanGroup, cleanMine, parseInvite, inviteLink, cleanGroupItem } from "../../src/groupcheck.js";
 
 const BASE = process.env.BASE || "http://127.0.0.1:8787";
 if (/workers\.dev|https:/.test(BASE)) throw new Error("Run these tests against a local Worker only.");
@@ -20,6 +20,7 @@ async function call(path, { method = "GET", key, body } = {}) {
 }
 
 let gid, secret;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test("needs a key; validates the name", async () => {
   assert.equal((await call("/v1/groups")).status, 401);
@@ -66,6 +67,50 @@ test("join with the secret, rename by joining again, list my groups", async () =
   assert.equal(handles.size, 2);
   const mine = (await call("/v1/groups", { key: B })).body.groups.map(cleanMine);
   assert.deepEqual(mine, [{ id: gid, name: g.name, role: "member", count: 2 }]);
+});
+
+test("items: shared only with members; only the author can take one to the community", async () => {
+  const flow = { name: "Crew <b>secret</b> flow", desc: "Ours", type: "flow", level: 2, steps: ["front-bird", "throne"], video: "https://youtu.be/OooDR1XrtUI", by: "Bo", lang: "en" };
+  const r = await call(`/v1/groups/${gid}/items`, { method: "POST", key: B, body: flow });
+  assert.equal(r.status, 201);
+  const iid = r.body.id;
+  assert.match(iid, /^c[0-9a-f]{15}$/);
+  assert.equal((await call(`/v1/groups/${gid}/items`, { key: C })).status, 403); // not a member
+  assert.equal((await call(`/v1/groups/${gid}/items`, { method: "POST", key: C, body: flow })).status, 403);
+  const a = (await call(`/v1/groups/${gid}/items`, { key: A })).body.items.map(cleanGroupItem);
+  assert.equal(a.length, 1);
+  assert.equal(a[0].name, "Crew <b>secret</b> flow");
+  assert.equal(a[0].mine, false);
+  assert.ok(!JSON.stringify(a).includes(B));
+  assert.equal((await call(`/v1/groups/${gid}/items`, { key: B })).body.items[0].mine, true);
+  // Not in the public community list.
+  const pub = (await call("/v1/flows?since=0")).body.flows;
+  assert.ok(!pub.some((f) => f.name === flow.name));
+  // Someone else can't update it, nor publish the same flow to the community.
+  assert.equal((await call(`/v1/groups/${gid}/items/${iid}`, { method: "PUT", key: A, body: { ...flow, desc: "x" } })).status, 403);
+  const leak = await call("/v1/flows", { method: "POST", key: A, body: { ...flow, name: "crew <B>secret</B>  FLOW", by: "Ane" } });
+  assert.deepEqual([leak.status, leak.body.error], [403, "group_only"]);
+  // The author can update it and publish it.
+  assert.equal((await call(`/v1/groups/${gid}/items/${iid}`, { method: "PUT", key: B, body: { ...flow, desc: "Updated" } })).status, 200);
+  assert.equal((await call(`/v1/groups/${gid}/items`, { key: A })).body.items[0].desc, "Updated");
+  const own = await call("/v1/flows", { method: "POST", key: B, body: flow });
+  assert.equal(own.status, 201);
+  await sleep(1600);
+  assert.equal((await call(`/v1/flows/${own.body.id}`, { method: "DELETE", key: B })).status, 200);
+  // Bad input and other people's items.
+  assert.equal((await call(`/v1/groups/${gid}/items`, { method: "POST", key: B, body: { ...flow, steps: ["nope"] } })).status, 400);
+  assert.equal((await call(`/v1/groups/${gid}/items/c000000000000000`, { method: "DELETE", key: B })).status, 404);
+  // The owner can remove any item; others only their own.
+  const r2 = await call(`/v1/groups/${gid}/items`, { method: "POST", key: B, body: { kind: "fig", name: "Crew figure", cat: "standing", level: 1, by: "Bo" } });
+  assert.equal(r2.status, 201);
+  assert.equal((await call(`/v1/groups/${gid}/items/${r2.body.id}`, { method: "DELETE", key: A })).status, 200);
+  assert.equal((await call(`/v1/groups/${gid}/items`, { key: B })).body.items.length, 1);
+  // A member leaving takes their items along.
+  await call(`/v1/groups/${gid}/members`, { method: "POST", key: C, body: { secret, name: "Cai" } });
+  await call(`/v1/groups/${gid}/items`, { method: "POST", key: C, body: { ...flow, name: "Cai flow" } });
+  assert.equal((await call(`/v1/groups/${gid}/items`, { key: A })).body.items.length, 2);
+  await call(`/v1/groups/${gid}/members/me`, { method: "DELETE", key: C });
+  assert.deepEqual((await call(`/v1/groups/${gid}/items`, { key: A })).body.items.map((i) => i.name), [flow.name]);
 });
 
 test("a member leaves; the owner leaving closes the group", async () => {

@@ -18,6 +18,7 @@
 // A flow is hidden automatically once REPORT_LIMIT (default 3) different networks have reported it; the moderator
 // (MOD_KEY, a Worker secret) can show it again, hide or delete it.
 import { cleanFlow, CID_RE, LIMITS } from "../src/flowcheck.js";
+import { fingerprint } from "../src/groupcheck.js";
 
 const PAGE = 200;
 const MAX_LIVE_PER_AUTHOR = 50;
@@ -104,6 +105,11 @@ async function save(req, env, id, author, ip, json) {
   } catch (e) {
     return json({ error: e.message || "bad_flow" }, 400);
   }
+  // Shared only in a group by someone else: only its author can take it to the community (see groups.js).
+  try {
+    const hit = await env.DB.prepare("SELECT 1 AS x FROM group_items WHERE fp = ? AND author != ? LIMIT 1").bind(fingerprint(flow), author).first();
+    if (hit) return json({ error: "group_only" }, 403);
+  } catch {} // no group_items table before migration 0003
   let row = null;
   if (id) {
     row = await env.DB.prepare("SELECT author, state, created FROM flows WHERE id = ?").bind(id).first();
