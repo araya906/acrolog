@@ -158,7 +158,7 @@ export default {
   privacy_points: [
     "No accounts, no tracking, no ads.",
     "Your progress, sessions, links and photos stay in this browser on this device. AcroLog has no server: only what you share with your Friends link leaves the phone, and only to the people you send it to.",
-    "Once installed, the app opens from your phone and makes no internet requests by itself. Internet is used only when you tap a link, Play / Preview a video, Check for updates, turn on video thumbnails, turn on automatic sync with friends (then it talks to the AcroLog sync server when it opens and after changes), or use community flows (see below).",
+    "Once installed, the app opens from your phone and, when it opens or comes back to the screen, only asks the app's own address (GitHub Pages) whether there is a new version. Otherwise internet is used only when you tap a link, Play / Preview a video, turn on video thumbnails, turn on automatic sync with friends (then it talks to the AcroLog sync server when it opens and after changes), or use community flows (see below).",
     "Community flows and figures: when you publish one, its name, description, type or category, level, steps, video link and your profile name are stored on the AcroLog server and anyone can see them. Your progress, sessions, notes, photos and videos are never sent. Unpublishing removes it from the server. Downloading from the community sends nothing about you.",
     "Groups: the group name, the members' chosen names, who is in it, the flows and figures shared in it (the same fields as community flows) and the board messages and comments are stored on the AcroLog server, and only members can see them. Messages and comments are deleted automatically 30 days after they are written. Leaving removes you, what you shared and what you wrote; closing a group you created deletes it all. Your photos are never sent.",
     "Uninstalling the app or clearing site data deletes them: keep a backup."
@@ -167,8 +167,10 @@ export default {
   delete_all_confirm: "Delete all progress, sessions, links and custom figures from this device? This cannot be undone.",
   deleted_all: "All data deleted",
   update_title: "Updates",
-  update_hint: "The app works fully offline and does not check for new versions by itself.",
+  update_hint: "Each time the app opens (with internet) it checks for a new version and installs it. It still works fully offline.",
   update_btn: "Check for updates",
+  update_ready: "New version ready.",
+  update_reload: "Reload",
   update_found: "New version found, reloading…",
   update_latest: "You have the latest version.",
   update_offline: "No connection. Try again when you are online.",

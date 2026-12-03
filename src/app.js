@@ -2228,7 +2228,7 @@ async function onClick(e) {
       return toast(t("deleted_all"));
     }
     case "check-update": {
-      // The only request the app makes on its own initiative, and only on this tap: fetch sw.js and compare.
+      // Same check as when the app opens (autoUpdate), on demand: fetch sw.js and compare.
       const reg = await navigator.serviceWorker?.getRegistration();
       if (!reg) return toast(t("update_none"));
       try {
@@ -2239,9 +2239,11 @@ async function onClick(e) {
       if (reg.installing || reg.waiting) {
         toast(t("update_found"));
         navigator.serviceWorker.addEventListener("controllerchange", () => location.reload(), { once: true });
-      } else toast(t("update_latest"));
+      } else if (updatePending) location.reload(); // already downloaded: switch now
+      else toast(t("update_latest"));
       return;
     }
+    case "reload": return location.reload();
     case "install": {
       if (!S.install) return;
       S.install.prompt();
@@ -2423,8 +2425,40 @@ async function init() {
     applyStatic();
   });
   if ("serviceWorker" in navigator && window.isSecureContext) {
-    navigator.serviceWorker.register("sw.js").catch(() => {});
+    navigator.serviceWorker.register("sw.js").then((reg) => {
+      // A new version (found by the check below, the Settings button or the browser itself) installs in the
+      // background; on a first install there is no controller yet, so nothing to switch.
+      reg.addEventListener("updatefound", () => { if (navigator.serviceWorker.controller) updateReady(); });
+      autoUpdate();
+    }).catch(() => {});
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") autoUpdate(); });
   }
+}
+
+// ---------- updates ----------
+// Each time the app opens or comes back to the screen (at most every 10 minutes), ask for sw.js again: the only
+// thing sent is that request to the app's own address (GitHub Pages). Nothing is downloaded unless it changed.
+const OPENED_AT = Date.now();
+let lastUpdateCheck = 0;
+async function autoUpdate() {
+  if (!navigator.onLine || !navigator.serviceWorker?.controller || Date.now() - lastUpdateCheck < 10 * 60e3) return;
+  lastUpdateCheck = Date.now();
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    await reg?.update();
+  } catch {} // offline or server unreachable: try again next time
+}
+
+// The new version takes over once installed (sw.js skips waiting). Right after opening, with nothing open, the app
+// reloads into it; otherwise a bar offers to, so nothing you are doing is interrupted.
+let updatePending = false;
+function updateReady() {
+  if (updatePending) return;
+  updatePending = true;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (Date.now() - OPENED_AT < 15000 && !S.sheet && !document.activeElement?.matches?.("input, textarea, select")) location.reload();
+    else $("#update-bar").hidden = false;
+  }, { once: true });
 }
 
 init();

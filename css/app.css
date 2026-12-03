@@ -324,3 +324,4 @@ a { color: var(--accent); }
 .msg-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .msg-top .x { margin-left: auto; }
 .msg-text { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.update-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }

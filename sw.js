@@ -1,6 +1,6 @@
 // Offline app shell. Only same-origin files are cached; Instagram links and previews pass straight through.
 // Bump VERSION whenever a file in SHELL changes.
-const VERSION = "al-2026-12-03-m1";
+const VERSION = "al-2026-12-03-u1";
 const SHELL = [
   "./",
   "index.html",
@@ -67,9 +67,10 @@ self.addEventListener("activate", (e) => {
     .then(() => self.clients.claim()));
 });
 
-// Cache first: once installed, the app opens entirely from the phone and makes no request of its own.
-// The network is used only for a file that is not cached yet (first visit). New versions arrive when the
-// user taps "Check for updates" (or when the browser itself re-checks sw.js, at most once a day).
+// Cache first: once installed, the app opens entirely from the phone (files are never fetched before showing it).
+// The network is used only for a file that is not cached yet (first visit). New versions arrive when the app opens
+// or comes back to the screen (src/app.js autoUpdate asks for sw.js again), on "Check for updates", or when the
+// browser itself re-checks sw.js.
 // ignoreSearch so a share-target launch (./?text=...) is served from the cache too.
 async function cacheFirst(req) {
   const cache = await caches.open(VERSION);
