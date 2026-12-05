@@ -305,6 +305,9 @@ a { color: var(--accent); }
 .tabs { grid-auto-columns: minmax(0, 1fr); }
 .tabs button { min-width: 0; padding: 0; font-size: clamp(.64rem, 2.9vw, .75rem); letter-spacing: -.02em; }
 .tabs button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Active tab: bold made long labels (Basque "Aurrerapena") cut to "Aurrerap…" at any phone width; colour, the top bar
+   and the thicker icon already mark it, so the label keeps the normal weight and fits. */
+.tabs button[aria-current=page] span { font-weight: 400; }
 /* your own video (kept on the phone) */
 .my-video { margin: 4px 0 12px; }
 .my-video video { width: 100%; max-height: 60vh; border-radius: 10px; background: #000; display: block; }
