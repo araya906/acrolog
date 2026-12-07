@@ -16,6 +16,7 @@ const SHELL = [
   "src/sync.js",
   "src/community.js",
   "src/flowcheck.js",
+  "src/dates.js",
   "src/groups.js",
   "src/groupcheck.js",
   "src/config.js",

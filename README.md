@@ -72,7 +72,7 @@ Serve the folder over HTTPS for installation (any static host, e.g. GitHub Pages
 ## Layout
 
 - `index.html`, `css/app.css`: app shell.
-- `src/app.js` UI, `src/catalog.js` starter figures and flows, `src/stats.js` pure progress helpers,
+- `src/app.js` UI, `src/catalog.js` starter figures and flows, `src/stats.js` pure progress helpers, `src/dates.js` dates in the app language (Basque names when the browser lacks them),
   `src/store.js` on-device storage and backup (friends included), `src/i18n.js` + `src/lang/*.js` texts.
 - `sw.js`, `manifest.webmanifest` (with `share_target`): offline and installation. Bump `VERSION` in `sw.js` when shell files change.
 - `src/sync.js` + `src/config.js` optional sync client; `src/community.js` community flows client and
