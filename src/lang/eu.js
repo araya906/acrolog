@@ -304,6 +304,7 @@ export default {
   msg_empty: "Idatzi zerbait lehenik.",
   msg_left: "{n} karaktere geratzen dira",
   msg_left_one: "Karaktere {n} geratzen da",
+  msg_new: "Mezu berriak",
   day_today: "Gaur",
   day_yesterday: "Atzo",
   friend_line: "{s} sendo · {n} saio",

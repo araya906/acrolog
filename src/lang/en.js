@@ -303,6 +303,7 @@ export default {
   msg_empty: "Write something first.",
   msg_left: "{n} characters left",
   msg_left_one: "{n} character left",
+  msg_new: "New messages",
   day_today: "Today",
   day_yesterday: "Yesterday",
   friend_line: "{s} solid · {n} sessions",

@@ -1355,8 +1355,13 @@ function msgsListHtml(gid, target, owner) {
   if (!th || (th.loading && !th.list)) return `<p class="hint">${esc(t("group_loading"))}</p>`;
   if (th.err && !th.list) return `<p class="alert err">${esc(th.err)}</p>`;
   if (!th.list.length) return `<p class="hint chat-empty">${esc(t(target ? "comments_none" : "msg_none"))}</p>`;
-  let html = "", lastDay = "", lastWho = null;
+  let html = "", lastDay = "", lastWho = null, unreadDone = !th.seenAt;
   for (const m of th.list) {
+    if (!unreadDone && !m.mine && m.created > th.seenAt) {
+      html += `<li class="chat-new" role="separator"><span>${esc(t("msg_new"))}</span></li>`;
+      unreadDone = true;
+      lastWho = null;
+    }
     const day = msgDay(m.created);
     if (day !== lastDay) { html += `<li class="chat-day" role="separator"><span>${esc(day)}</span></li>`; lastDay = day; lastWho = null; }
     const who = m.mine ? "\u0000me" : m.name;
@@ -1391,7 +1396,10 @@ const enterSends = () => matchMedia("(hover: hover) and (pointer: fine)").matche
 // Keeps the newest message in view, like a messaging app.
 function scrollThreads() {
   requestAnimationFrame(() => {
-    for (const el of $$(".msgs-list")) el.scrollTop = el.scrollHeight;
+    for (const el of $$(".msgs-list")) {
+      const nu = el.querySelector(".chat-new");
+      el.scrollTop = nu ? nu.offsetTop - el.offsetTop - 8 : el.scrollHeight;
+    }
     for (const el of $$("[data-thread-input]")) if (el.value) fitComposer(el);
   });
 }
@@ -1404,6 +1412,16 @@ function paintThread(gid, target) {
   scrollThreads();
 }
 
+// Newest message time per thread, kept on this device only (setting "msgSeen"), for the "New messages" line.
+function markSeen(key, list) {
+  const newest = list.reduce((m, x) => Math.max(m, x.created), 0);
+  if (!newest) return;
+  const raw = getSetting("msgSeen", {}), seen = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  if ((Number(seen[key]) || 0) >= newest) return;
+  const next = Object.fromEntries(Object.entries({ ...seen, [key]: newest }).sort((a, b) => b[1] - a[1]).slice(0, 200));
+  setSetting("msgSeen", next);
+}
+
 async function loadThread(gid, target) {
   const key = threadKey(gid, target);
   const th = S.msgs.get(key) || {};
@@ -1411,7 +1429,9 @@ async function loadThread(gid, target) {
   S.msgs.set(key, { ...th, loading: true });
   try {
     await ensureKey();
-    S.msgs.set(key, { list: await listMessages(gid, target, S.me.key) });
+    const list = await listMessages(gid, target, S.me.key);
+    S.msgs.set(key, { list, seenAt: th.seenAt ?? (Number(getSetting("msgSeen", {})?.[key]) || 0) });
+    markSeen(key, list);
   } catch (e) {
     S.msgs.set(key, { ...th, loading: false, err: groupError(e) });
   }
