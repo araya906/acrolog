@@ -11,6 +11,7 @@ import { createGroup, joinGroup, getGroup, myGroups, leaveGroup, groupItems, sha
 import { GID_RE, SECRET_RE, GLIMITS, MSG, parseInvite, inviteLink, cleanGroupName, cleanMemberName, cleanMsgText } from "./groupcheck.js";
 import { cleanFlow, cleanVideo } from "./flowcheck.js";
 import { FIG_IDS } from "./catalog.js";
+import { dayText, stampText } from "./dates.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -105,10 +106,7 @@ const opt = (v, label, sel) => `<option value="${esc(v)}" ${String(v) === String
 function fmtDate(s, long = false) {
   if (!s) return "";
   const [y, m, d] = s.split("-").map(Number);
-  const date = new Date(y, m - 1, d);
-  const o = { weekday: "short", day: "numeric", month: "short" };
-  if (long || y !== new Date().getFullYear()) o.year = "numeric";
-  return date.toLocaleDateString(S.lang, o);
+  return dayText(new Date(y, m - 1, d), S.lang, { year: long || y !== new Date().getFullYear() });
 }
 
 function toast(msg) {
@@ -380,7 +378,7 @@ function renderCommunity(kind) {
     <h2>${esc(t(fig ? "comm_title_figs" : "comm_title"))}</h2>
     <p class="hint">${esc(t(fig ? "comm_intro_figs" : "comm_intro"))}</p>
     ${syncConfigured() ? `<button type="button" class="btn primary wide" data-act="comm-get" ${commBusy ? "disabled aria-busy=\"true\"" : ""}>${esc(t(commBusy ? "comm_checking" : checked ? "comm_refresh" : "comm_get"))}</button>
-      <p class="hint" aria-live="polite">${esc(checked ? t("comm_checked", { d: new Date(checked).toLocaleString(S.lang, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) }) : t("comm_never"))}</p>
+      <p class="hint" aria-live="polite">${esc(checked ? t("comm_checked", { d: stampText(new Date(checked), S.lang) }) : t("comm_never"))}</p>
       ${checked ? `<label class="check"><input type="checkbox" id="comm-auto" ${getSetting("commAuto", false) ? "checked" : ""}><span>${esc(t("comm_auto"))}</span></label>` : ""}`
     : `<p class="alert warn">${esc(t("comm_unavailable"))}</p>`}
   </div>`;
@@ -969,7 +967,7 @@ function syncHtml() {
   if (!syncConfigured()) return "";
   const err = getSetting("syncErr", "");
   const push = getSetting("lastPush", ""), pull = getSetting("lastPull", "");
-  const when = (iso) => (iso ? new Date(iso).toLocaleString(S.lang, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "–");
+  const when = (iso) => (iso ? stampText(new Date(iso), S.lang) : "–");
   return `<div class="sync-box">
     <label class="check"><input type="checkbox" id="sync-on" ${S.sync ? "checked" : ""}><span><b>${esc(t("sync_label"))}</b></span></label>
     <p class="hint">${esc(t("sync_hint"))}</p>
@@ -1321,7 +1319,7 @@ function groupItemBox(it) {
 // ---------- group messages: the board (target "") and comments on shared items; gone after 30 days ----------
 const threadKey = (gid, target) => `${gid}|${target}`;
 const dropThreads = (gid) => { for (const k of [...S.msgs.keys()]) if (k.startsWith(gid + "|")) S.msgs.delete(k); };
-const msgTime = (ms) => new Date(ms).toLocaleString(S.lang, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const msgTime = (ms) => stampText(new Date(ms), S.lang);
 
 function threadHtml(gid, target, owner, title = "") {
   const key = threadKey(gid, target);
