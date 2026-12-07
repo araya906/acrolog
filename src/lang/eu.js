@@ -126,6 +126,7 @@ export default {
   kpi_solid: "figura sendo",
   weekly_title: "Saioak asteko",
   this_week: "aste hau",
+  weekly_summary: "Saioak asteko, azken {n} asteetan. Guztira: {total}. Aste onena: {max}. Aste honetan: {now}.",
   next_title: "Hurrengo lana",
   why_going: "Bidean",
   why_next: "Hurrengo maila",
