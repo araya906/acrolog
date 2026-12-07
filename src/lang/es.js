@@ -301,6 +301,8 @@ export default {
   msg_del: "Borrar mensaje",
   msg_del_confirm: "¿Borrar este mensaje para todos?",
   msg_empty: "Escribe algo primero.",
+  day_today: "Hoy",
+  day_yesterday: "Ayer",
   friend_line: "{s} sólidas · {n} sesiones",
   friend_line_one: "{s} sólidas · {n} sesión",
   as_of: "al {d}",

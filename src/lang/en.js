@@ -301,6 +301,8 @@ export default {
   msg_del: "Delete message",
   msg_del_confirm: "Delete this message for everyone?",
   msg_empty: "Write something first.",
+  day_today: "Today",
+  day_yesterday: "Yesterday",
   friend_line: "{s} solid · {n} sessions",
   friend_line_one: "{s} solid · {n} session",
   as_of: "as of {d}",

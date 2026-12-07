@@ -1330,21 +1330,51 @@ function threadHtml(gid, target, owner, title = "") {
   return `<div class="thread" data-thread="${esc(key)}">
     <h3>${esc(title || t(board ? "board_title" : "comments_title"))}</h3>
     <p class="hint">${esc(t(board ? "board_hint" : "comments_hint"))}</p>
-    <div class="msgs-list" aria-live="polite">${msgsListHtml(gid, target, owner)}</div>
+    <div class="msgs-list" role="log" aria-label="${esc(title || t(board ? "board_title" : "comments_title"))}">${msgsListHtml(gid, target, owner)}</div>
     <textarea rows="2" maxlength="${MSG.text}" data-thread-input="${esc(key)}" placeholder="${esc(t(board ? "msg_ph" : "comment_ph"))}" aria-label="${esc(t(board ? "msg_ph" : "comment_ph"))}">${esc(S.msgDraft[key] || "")}</textarea>
     <button type="button" class="btn small primary" data-act="msg-send" data-g="${esc(gid)}" data-t="${esc(target)}">${esc(t("msg_send"))}</button>
   </div>`;
+}
+
+// Chat-style list: your messages on the right, others on the left with initials; a heading per day, and name and
+// initials only on the first of several messages in a row from the same person.
+const msgClock = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+function msgDay(ms) {
+  const d = new Date(ms), day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(new Date()) - day(d)) / 864e5);
+  if (diff === 0) return t("day_today");
+  if (diff === 1) return t("day_yesterday");
+  return dayText(d, S.lang, { year: d.getFullYear() !== new Date().getFullYear() });
 }
 
 function msgsListHtml(gid, target, owner) {
   const th = S.msgs.get(threadKey(gid, target));
   if (!th || (th.loading && !th.list)) return `<p class="hint">${esc(t("group_loading"))}</p>`;
   if (th.err && !th.list) return `<p class="alert err">${esc(th.err)}</p>`;
-  if (!th.list.length) return `<p class="hint">${esc(t(target ? "comments_none" : "msg_none"))}</p>`;
-  return `<ul class="msgs">${th.list.map((m) => `<li><span class="msg-top"><b>${esc(m.name)}</b>${m.mine ? ` <span class="hint">(${esc(t("group_you"))})</span>` : ""}
-      <span class="hint">${esc(msgTime(m.created))}</span>
-      ${m.mine || owner ? `<button type="button" class="x" data-act="msg-del" data-g="${esc(gid)}" data-t="${esc(target)}" data-m="${esc(m.id)}" aria-label="${esc(t("msg_del"))}">×</button>` : ""}</span>
-    <p class="msg-text">${esc(m.text)}</p></li>`).join("")}</ul>`;
+  if (!th.list.length) return `<p class="hint chat-empty">${esc(t(target ? "comments_none" : "msg_none"))}</p>`;
+  let html = "", lastDay = "", lastWho = null;
+  for (const m of th.list) {
+    const day = msgDay(m.created);
+    if (day !== lastDay) { html += `<li class="chat-day" role="separator"><span>${esc(day)}</span></li>`; lastDay = day; lastWho = null; }
+    const who = m.mine ? "\u0000me" : m.name;
+    const first = who !== lastWho;
+    lastWho = who;
+    const name = m.mine ? t("group_you") : m.name;
+    const del = m.mine || owner ? `<button type="button" class="msg-del" data-act="msg-del" data-g="${esc(gid)}" data-t="${esc(target)}" data-m="${esc(m.id)}" aria-label="${esc(t("msg_del"))}" title="${esc(t("msg_del"))}">×</button>` : "";
+    html += `<li class="msg ${m.mine ? "mine" : "theirs"}${first ? " first" : ""}">
+      ${m.mine ? "" : `<span class="msg-av" aria-hidden="true">${first ? esc(initials(m.name)) : ""}</span>`}
+      <div class="bubble">
+        ${first && !m.mine ? `<b class="msg-name">${esc(name)}</b>` : `<span class="sr-only">${esc(name)}: </span>`}
+        <p class="msg-text">${esc(m.text)}</p>
+        <span class="msg-meta"><time datetime="${esc(new Date(m.created).toISOString())}" title="${esc(msgTime(m.created))}">${esc(msgClock(m.created))}</time>${del}</span>
+      </div></li>`;
+  }
+  return `<ul class="chat">${html}</ul>`;
+}
+
+// Keeps the newest message in view, like a messaging app.
+function scrollThreads() {
+  requestAnimationFrame(() => { for (const el of $$(".msgs-list")) el.scrollTop = el.scrollHeight; });
 }
 
 // Only the list is redrawn, so what you are typing stays put.
@@ -1352,6 +1382,7 @@ function paintThread(gid, target) {
   const key = threadKey(gid, target);
   const owner = S.groups.find((g) => g.id === gid)?.role === "owner";
   for (const el of $$("[data-thread]")) if (el.dataset.thread === key) el.querySelector(".msgs-list").innerHTML = msgsListHtml(gid, target, owner);
+  scrollThreads();
 }
 
 async function loadThread(gid, target) {

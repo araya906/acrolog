@@ -302,6 +302,8 @@ export default {
   msg_del: "Ezabatu mezua",
   msg_del_confirm: "Mezu hau denentzat ezabatu?",
   msg_empty: "Idatzi zerbait lehenik.",
+  day_today: "Gaur",
+  day_yesterday: "Atzo",
   friend_line: "{s} sendo · {n} saio",
   friend_line_one: "{s} sendo · saio {n}",
   as_of: "{d} datan",
