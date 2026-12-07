@@ -18,8 +18,10 @@ export function detectLang(prefs = (typeof navigator !== "undefined" && (navigat
 const pick = (lang, key) => [STRINGS[lang], STRINGS.en].map((s) => s?.[key]).find((v) => v !== undefined);
 
 export function makeT(lang) {
+  // Counts: with { n: 1 }, "<key>_one" (e.g. "1 session") is used when the language has it.
   const t = (key, vars = {}) => {
-    const raw = pick(lang, key);
+    const one = Number(vars.n) === 1 ? pick(lang, key + "_one") : undefined;
+    const raw = typeof one === "string" ? one : pick(lang, key);
     if (typeof raw !== "string") return key;
     return raw.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? `{${k}}`);
   };
