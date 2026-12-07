@@ -76,7 +76,7 @@ const stepsOf = (fl) => (fl.steps || []).filter((id) => S.items.has(id));
 const tagOf = (it) => (it.tag || nm(it)).replace(/[^\p{L}\p{N}_]/gu, "").toLowerCase();
 const statusName = (v) => t.list("status")[v] ?? "";
 const pill = (v) => `<span class="st s${v}">${esc(statusName(v))}</span>`;
-const dots = (l) => `<span class="lvl" aria-label="${esc(t.list("levels")[l])}">${"●".repeat(l)}<i>${"●".repeat(4 - l)}</i></span>`;
+const dots = (l) => `<span class="lvl" role="img" aria-label="${esc(t.list("levels")[l])}">${"●".repeat(l)}<i>${"●".repeat(4 - l)}</i></span>`;
 // Photos: your own first, then the bundled reference photos (Wikimedia Commons, credited).
 const myPhotos = (id) => S.photos.filter((p) => p.target === id);
 const refPhotos = (id) => PHOTOS[id] || [];
@@ -283,7 +283,8 @@ function gridCard(it) {
   const yt = thumb && thumb === ytThumb(it.video) ? videoInfo(it.video).id : "";
   const pic = thumb ? `<img class="pic" src="${esc(thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer"${yt ? ` data-yt="${esc(yt)}"` : ""}>`
     : `<span class="gen" style="--h:${hueOf(it)}" aria-hidden="true">${GLYPH[it.kind] || ""}<span>${esc(initials(nm(it)))}</span></span>`;
-  const roles = S.roles.map((r) => `<span title="${esc(t("role_" + r))}">${esc(t("role_" + r)[0])} <span class="dot s${p?.[r] ?? 0}"></span></span>`).join("");
+  // Visible: role initial + colour dot; screen readers get "Base: Solid" instead (title alone is rarely read).
+  const roles = S.roles.map((r) => `<span title="${esc(t("role_" + r))}"><span aria-hidden="true">${esc(t("role_" + r)[0])} <span class="dot s${p?.[r] ?? 0}"></span></span><span class="sr">${esc(t("role_" + r) + ": " + statusName(p?.[r] ?? 0))}</span></span>`).join("");
   return `<button type="button" class="card-g s${st(it.id)}" data-act="open" data-id="${esc(it.id)}">
     ${pic}${p?.fav ? `<span class="fav" aria-label="${esc(t("fav"))}">★</span>` : ""}${it.community ? `<span class="badge">${esc(t("community"))}</span>` : it.group ? `<span class="badge">${esc(groupName(it.group))}</span>` : ""}
     <span class="meta"><b>${esc(nm(it))}</b>${pill(st(it.id))}<span class="rl">${dots(it.level)}${roles}</span></span>
