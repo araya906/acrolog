@@ -207,6 +207,8 @@ table.sum td.n { text-align: right; color: var(--muted); }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--tabs-h) + 16px + env(safe-area-inset-bottom));
   background: var(--head); color: var(--head-ink); padding: 10px 16px; border-radius: 999px; z-index: 300; font-size: .92rem;
   max-width: calc(100% - 32px); box-shadow: 0 4px 16px #0004; }
+/* keep toasts clear of the floating Log button (they overlapped it at phone width and blocked taps on it) */
+.fab:not([hidden]) ~ .toast { bottom: calc(var(--tabs-h) + 16px + 52px + 12px + env(safe-area-inset-bottom)); }
 
 /* library, friends */
 .check { display: flex; gap: 8px; align-items: flex-start; font-weight: 400; margin: 8px 0; }
