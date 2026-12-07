@@ -325,7 +325,13 @@ a { color: var(--accent); }
 .members li { padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .members .badge { margin-left: 4px; background: var(--line); color: var(--text); border-radius: 999px; font-size: .75rem; padding: 1px 8px; }
 .thread { margin-top: 12px; }
-.thread textarea { width: 100%; margin: 6px 0; }
+.composer { display: flex; align-items: flex-end; gap: 8px; margin-top: 8px; }
+.composer textarea { flex: 1; min-width: 0; margin: 0; resize: none; min-height: 44px; max-height: 150px; border-radius: 22px; padding: 10px 14px; line-height: 1.35; }
+.composer textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.send { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-ink); cursor: pointer; display: grid; place-items: center; }
+.send svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.composer-count { margin: 4px 0 0; text-align: right; min-height: 1em; }
+.composer-count:empty { display: none; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 /* Chat: bubbles like a messaging app (yours right, others left with initials), one heading per day. */
 .msgs-list { max-height: min(60vh, 520px); overflow-y: auto; overscroll-behavior: contain; padding: 8px 6px;

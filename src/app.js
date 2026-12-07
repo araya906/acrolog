@@ -1331,8 +1331,11 @@ function threadHtml(gid, target, owner, title = "") {
     <h3>${esc(title || t(board ? "board_title" : "comments_title"))}</h3>
     <p class="hint">${esc(t(board ? "board_hint" : "comments_hint"))}</p>
     <div class="msgs-list" role="log" aria-label="${esc(title || t(board ? "board_title" : "comments_title"))}">${msgsListHtml(gid, target, owner)}</div>
-    <textarea rows="2" maxlength="${MSG.text}" data-thread-input="${esc(key)}" placeholder="${esc(t(board ? "msg_ph" : "comment_ph"))}" aria-label="${esc(t(board ? "msg_ph" : "comment_ph"))}">${esc(S.msgDraft[key] || "")}</textarea>
-    <button type="button" class="btn small primary" data-act="msg-send" data-g="${esc(gid)}" data-t="${esc(target)}">${esc(t("msg_send"))}</button>
+    <div class="composer">
+      <textarea rows="1" maxlength="${MSG.text}" data-thread-input="${esc(key)}" enterkeyhint="send" placeholder="${esc(t(board ? "msg_ph" : "comment_ph"))}" aria-label="${esc(t(board ? "msg_ph" : "comment_ph"))}">${esc(S.msgDraft[key] || "")}</textarea>
+      <button type="button" class="send" data-act="msg-send" data-g="${esc(gid)}" data-t="${esc(target)}" aria-label="${esc(t("msg_send"))}" title="${esc(t("msg_send"))}">${SEND_ICO}</button>
+    </div>
+    <p class="composer-count hint" aria-live="polite">${esc(charsLeft(S.msgDraft[key] || ""))}</p>
   </div>`;
 }
 
@@ -1372,9 +1375,25 @@ function msgsListHtml(gid, target, owner) {
   return `<ul class="chat">${html}</ul>`;
 }
 
+const SEND_ICO = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-4 16-4-6-8-2Z"/><path d="m12 14 8-10"/></svg>`;
+// Shown only in the last 100 characters before the limit.
+const charsLeft = (v) => { const n = MSG.text - String(v).length; return n <= 100 ? t("msg_left", { n }) : ""; };
+// The message box grows with its text (up to about 6 lines), like a messaging app.
+function fitComposer(el) {
+  el.style.height = "auto";
+  el.style.height = Math.min(el.scrollHeight + 2, 150) + "px";
+  const c = el.closest(".thread")?.querySelector(".composer-count");
+  if (c) c.textContent = charsLeft(el.value);
+}
+// Enter sends on a computer (Shift+Enter for a new line); on a phone Enter adds a line and the button sends.
+const enterSends = () => matchMedia("(hover: hover) and (pointer: fine)").matches;
+
 // Keeps the newest message in view, like a messaging app.
 function scrollThreads() {
-  requestAnimationFrame(() => { for (const el of $$(".msgs-list")) el.scrollTop = el.scrollHeight; });
+  requestAnimationFrame(() => {
+    for (const el of $$(".msgs-list")) el.scrollTop = el.scrollHeight;
+    for (const el of $$("[data-thread-input]")) if (el.value) fitComposer(el);
+  });
 }
 
 // Only the list is redrawn, so what you are typing stays put.
@@ -1411,7 +1430,7 @@ async function sendMessage(gid, target) {
     return toast(groupError(e));
   }
   delete S.msgDraft[key];
-  if (box) box.value = "";
+  if (box) { box.value = ""; fitComposer(box); box.focus(); }
   S.msgs.delete(key);
   await loadThread(gid, target);
 }
@@ -2460,6 +2479,12 @@ async function init() {
   $("#fig-q").addEventListener("input", (e) => { S.fig.q = e.target.value; renderFigures(); });
   $("#session-form").addEventListener("submit", saveSession);
   document.addEventListener("keydown", (e) => {
+    const box = e.target.dataset?.threadInput && e.target;
+    if (box && e.key === "Enter" && !e.shiftKey && !e.isComposing && enterSends()) {
+      e.preventDefault();
+      box.closest(".thread")?.querySelector('[data-act="msg-send"]')?.click();
+      return;
+    }
     if (e.key !== "Escape") return;
     if (!$("#zoom").hidden) $("#zoom").hidden = true;
     else if (S.sheet) closeSheet();
@@ -2470,7 +2495,10 @@ async function init() {
   $("#log-q").addEventListener("input", (e) => { S.logQ = e.target.value; renderLog(); });
   $("#friend-q").addEventListener("input", (e) => { S.friendQ = e.target.value; renderFriends(); });
   document.addEventListener("input", (e) => {
-    if (e.target.dataset?.threadInput) S.msgDraft[e.target.dataset.threadInput] = e.target.value;
+    if (e.target.dataset?.threadInput) {
+      S.msgDraft[e.target.dataset.threadInput] = e.target.value;
+      fitComposer(e.target);
+    }
     if (e.target.id !== "lib-q") return;
     S.lib.q = e.target.value;
     S.lib.n = LIB_PAGE;
