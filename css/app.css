@@ -28,6 +28,7 @@ main { max-width: 760px; margin: 0 auto; padding: 16px; }
 h2 { font-size: 1.15rem; margin: 0 0 8px; } h3 { font-size: 1rem; margin: 14px 0 6px; }
 fieldset { border: 0; margin: 0 0 14px; padding: 0; min-width: 0; }
 legend, label > span { font-weight: 600; display: block; margin-bottom: 6px; }
+legend { padding: 0; } /* line up with the other form labels (browsers pad legends by 2px) */
 label { display: block; margin-bottom: 14px; }
 input, select, textarea { width: 100%; font: inherit; color: var(--text); background: var(--surface);
   border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
