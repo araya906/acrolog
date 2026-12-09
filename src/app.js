@@ -770,10 +770,10 @@ function galleryHtml(it) {
       <figcaption>${esc(t("my_photo"))} · ${esc(fmtDate(p.added?.slice(0, 10)))}
       <button type="button" class="x" data-act="del-photo" data-photo="${esc(p.id)}" aria-label="${esc(t("delete"))}">×</button></figcaption></figure>`);
   const refs = refPhotos(it.id).map((p) => `<figure><img src="${esc(p.src)}" alt="${esc(nm(it))}" loading="lazy" data-act="zoom">
-      <figcaption>${esc(t("photo_credit"))}: ${link(p.page, p.author || "Wikimedia Commons")}, ${link(p.licenseUrl, p.license)}</figcaption></figure>`);
+      <figcaption><span>${esc(t("photo_credit"))}: ${link(p.page, p.author || "Wikimedia Commons")}, ${link(p.licenseUrl, p.license)}</span></figcaption></figure>`);
   const yt = ytThumb(it.video);
   const frame = yt ? [`<figure><img src="${esc(yt)}" alt="${esc(nm(it))}" loading="lazy" data-act="zoom" referrerpolicy="no-referrer">
-      <figcaption>${esc(t("thumb_credit"))}${it.ap ? ` · ${link(ACROPEDIA_BASE + encodeURIComponent(it.ap) + "/", "Acropedia")}` : ""}</figcaption></figure>`] : [];
+      <figcaption><span>${esc(t("thumb_credit"))}${it.ap ? ` · ${link(ACROPEDIA_BASE + encodeURIComponent(it.ap) + "/", "Acropedia")}` : ""}</span></figcaption></figure>`] : [];
   const add = `<label class="add-photo"><input type="file" accept="image/*" data-change="add-photo" data-id="${esc(it.id)}">
       <span>＋</span>${esc(t("add_photo"))}</label>`;
   return `<div class="photos">${[...mine, ...refs, ...frame].join("")}${add}</div>`;
