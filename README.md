@@ -38,7 +38,7 @@ no build step, vanilla ES modules, IndexedDB on the device, no server, works off
   Members only, nothing public; the server stores the group name, members' chosen names and `sha256` of the invite
   secret. **Share a flow or figure only with a group**: any built-in or own one → *Share with a group* in its sheet, or tick the group in the editor when creating or editing; members see it in the
   group and can track or copy it, but only you can update it, stop sharing it or take it to the community (the server
-  refuses a community publish of someone else's group item). Each group has a **board** for messages, and every
+  refuses a community publish of someone else's group item). Each group has a **board** for messages, shown like a messaging app (bubbles, day headings, a *New messages* line since your last visit), and every
   shared item has **comments**; members only, 500 characters, and **deleted automatically after 30 days** (shared
   flows and figures stay). Leaving removes what you shared and wrote. Needs the sync Worker with migrations 0003 and
   0004 (see [server/README.md](server/README.md)). Shared progress comes next.

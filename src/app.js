@@ -1330,21 +1330,78 @@ function threadHtml(gid, target, owner, title = "") {
   return `<div class="thread" data-thread="${esc(key)}">
     <h3>${esc(title || t(board ? "board_title" : "comments_title"))}</h3>
     <p class="hint">${esc(t(board ? "board_hint" : "comments_hint"))}</p>
-    <div class="msgs-list" aria-live="polite">${msgsListHtml(gid, target, owner)}</div>
-    <textarea rows="2" maxlength="${MSG.text}" data-thread-input="${esc(key)}" placeholder="${esc(t(board ? "msg_ph" : "comment_ph"))}" aria-label="${esc(t(board ? "msg_ph" : "comment_ph"))}">${esc(S.msgDraft[key] || "")}</textarea>
-    <button type="button" class="btn small primary" data-act="msg-send" data-g="${esc(gid)}" data-t="${esc(target)}">${esc(t("msg_send"))}</button>
+    <div class="msgs-list" role="log" aria-label="${esc(title || t(board ? "board_title" : "comments_title"))}">${msgsListHtml(gid, target, owner)}</div>
+    <div class="composer">
+      <textarea rows="1" maxlength="${MSG.text}" data-thread-input="${esc(key)}" enterkeyhint="send" placeholder="${esc(t(board ? "msg_ph" : "comment_ph"))}" aria-label="${esc(t(board ? "msg_ph" : "comment_ph"))}">${esc(S.msgDraft[key] || "")}</textarea>
+      <button type="button" class="send" data-act="msg-send" data-g="${esc(gid)}" data-t="${esc(target)}" aria-label="${esc(t("msg_send"))}" title="${esc(t("msg_send"))}">${SEND_ICO}</button>
+    </div>
+    <p class="composer-count hint" aria-live="polite">${esc(charsLeft(S.msgDraft[key] || ""))}</p>
   </div>`;
+}
+
+// Chat-style list: your messages on the right, others on the left with initials; a heading per day, and name and
+// initials only on the first of several messages in a row from the same person.
+const msgClock = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+function msgDay(ms) {
+  const d = new Date(ms), day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(new Date()) - day(d)) / 864e5);
+  if (diff === 0) return t("day_today");
+  if (diff === 1) return t("day_yesterday");
+  return dayText(d, S.lang, { year: d.getFullYear() !== new Date().getFullYear() });
 }
 
 function msgsListHtml(gid, target, owner) {
   const th = S.msgs.get(threadKey(gid, target));
   if (!th || (th.loading && !th.list)) return `<p class="hint">${esc(t("group_loading"))}</p>`;
   if (th.err && !th.list) return `<p class="alert err">${esc(th.err)}</p>`;
-  if (!th.list.length) return `<p class="hint">${esc(t(target ? "comments_none" : "msg_none"))}</p>`;
-  return `<ul class="msgs">${th.list.map((m) => `<li><span class="msg-top"><b>${esc(m.name)}</b>${m.mine ? ` <span class="hint">(${esc(t("group_you"))})</span>` : ""}
-      <span class="hint">${esc(msgTime(m.created))}</span>
-      ${m.mine || owner ? `<button type="button" class="x" data-act="msg-del" data-g="${esc(gid)}" data-t="${esc(target)}" data-m="${esc(m.id)}" aria-label="${esc(t("msg_del"))}">×</button>` : ""}</span>
-    <p class="msg-text">${esc(m.text)}</p></li>`).join("")}</ul>`;
+  if (!th.list.length) return `<p class="hint chat-empty">${esc(t(target ? "comments_none" : "msg_none"))}</p>`;
+  let html = "", lastDay = "", lastWho = null, unreadDone = !th.seenAt;
+  for (const m of th.list) {
+    if (!unreadDone && !m.mine && m.created > th.seenAt) {
+      html += `<li class="chat-new" role="separator"><span>${esc(t("msg_new"))}</span></li>`;
+      unreadDone = true;
+      lastWho = null;
+    }
+    const day = msgDay(m.created);
+    if (day !== lastDay) { html += `<li class="chat-day" role="separator"><span>${esc(day)}</span></li>`; lastDay = day; lastWho = null; }
+    const who = m.mine ? "\u0000me" : m.name;
+    const first = who !== lastWho;
+    lastWho = who;
+    const name = m.mine ? t("group_you") : m.name;
+    const del = m.mine || owner ? `<button type="button" class="msg-del" data-act="msg-del" data-g="${esc(gid)}" data-t="${esc(target)}" data-m="${esc(m.id)}" aria-label="${esc(t("msg_del"))}" title="${esc(t("msg_del"))}">×</button>` : "";
+    html += `<li class="msg ${m.mine ? "mine" : "theirs"}${first ? " first" : ""}">
+      ${m.mine ? "" : `<span class="msg-av" aria-hidden="true">${first ? esc(initials(m.name)) : ""}</span>`}
+      <div class="bubble">
+        ${first && !m.mine ? `<b class="msg-name">${esc(name)}</b>` : `<span class="sr-only">${esc(name)}: </span>`}
+        <p class="msg-text">${esc(m.text)}</p>
+        <span class="msg-meta"><time datetime="${esc(new Date(m.created).toISOString())}" title="${esc(msgTime(m.created))}">${esc(msgClock(m.created))}</time>${del}</span>
+      </div></li>`;
+  }
+  return `<ul class="chat">${html}</ul>`;
+}
+
+const SEND_ICO = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-4 16-4-6-8-2Z"/><path d="m12 14 8-10"/></svg>`;
+// Shown only in the last 100 characters before the limit.
+const charsLeft = (v) => { const n = MSG.text - String(v).length; return n <= 100 ? t("msg_left", { n }) : ""; };
+// The message box grows with its text (up to about 6 lines), like a messaging app.
+function fitComposer(el) {
+  el.style.height = "auto";
+  el.style.height = Math.min(el.scrollHeight + 2, 150) + "px";
+  const c = el.closest(".thread")?.querySelector(".composer-count");
+  if (c) c.textContent = charsLeft(el.value);
+}
+// Enter sends on a computer (Shift+Enter for a new line); on a phone Enter adds a line and the button sends.
+const enterSends = () => matchMedia("(hover: hover) and (pointer: fine)").matches;
+
+// Keeps the newest message in view, like a messaging app.
+function scrollThreads() {
+  requestAnimationFrame(() => {
+    for (const el of $$(".msgs-list")) {
+      const nu = el.querySelector(".chat-new");
+      el.scrollTop = nu ? nu.offsetTop - el.offsetTop - 8 : el.scrollHeight;
+    }
+    for (const el of $$("[data-thread-input]")) if (el.value) fitComposer(el);
+  });
 }
 
 // Only the list is redrawn, so what you are typing stays put.
@@ -1352,6 +1409,17 @@ function paintThread(gid, target) {
   const key = threadKey(gid, target);
   const owner = S.groups.find((g) => g.id === gid)?.role === "owner";
   for (const el of $$("[data-thread]")) if (el.dataset.thread === key) el.querySelector(".msgs-list").innerHTML = msgsListHtml(gid, target, owner);
+  scrollThreads();
+}
+
+// Newest message time per thread, kept on this device only (setting "msgSeen"), for the "New messages" line.
+function markSeen(key, list) {
+  const newest = list.reduce((m, x) => Math.max(m, x.created), 0);
+  if (!newest) return;
+  const raw = getSetting("msgSeen", {}), seen = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  if ((Number(seen[key]) || 0) >= newest) return;
+  const next = Object.fromEntries(Object.entries({ ...seen, [key]: newest }).sort((a, b) => b[1] - a[1]).slice(0, 200));
+  setSetting("msgSeen", next);
 }
 
 async function loadThread(gid, target) {
@@ -1361,7 +1429,9 @@ async function loadThread(gid, target) {
   S.msgs.set(key, { ...th, loading: true });
   try {
     await ensureKey();
-    S.msgs.set(key, { list: await listMessages(gid, target, S.me.key) });
+    const list = await listMessages(gid, target, S.me.key);
+    S.msgs.set(key, { list, seenAt: th.seenAt ?? (Number(getSetting("msgSeen", {})?.[key]) || 0) });
+    markSeen(key, list);
   } catch (e) {
     S.msgs.set(key, { ...th, loading: false, err: groupError(e) });
   }
@@ -1380,7 +1450,7 @@ async function sendMessage(gid, target) {
     return toast(groupError(e));
   }
   delete S.msgDraft[key];
-  if (box) box.value = "";
+  if (box) { box.value = ""; fitComposer(box); box.focus(); }
   S.msgs.delete(key);
   await loadThread(gid, target);
 }
@@ -2429,6 +2499,12 @@ async function init() {
   $("#fig-q").addEventListener("input", (e) => { S.fig.q = e.target.value; renderFigures(); });
   $("#session-form").addEventListener("submit", saveSession);
   document.addEventListener("keydown", (e) => {
+    const box = e.target.dataset?.threadInput && e.target;
+    if (box && e.key === "Enter" && !e.shiftKey && !e.isComposing && enterSends()) {
+      e.preventDefault();
+      box.closest(".thread")?.querySelector('[data-act="msg-send"]')?.click();
+      return;
+    }
     if (e.key !== "Escape") return;
     if (!$("#zoom").hidden) $("#zoom").hidden = true;
     else if (S.sheet) closeSheet();
@@ -2439,7 +2515,10 @@ async function init() {
   $("#log-q").addEventListener("input", (e) => { S.logQ = e.target.value; renderLog(); });
   $("#friend-q").addEventListener("input", (e) => { S.friendQ = e.target.value; renderFriends(); });
   document.addEventListener("input", (e) => {
-    if (e.target.dataset?.threadInput) S.msgDraft[e.target.dataset.threadInput] = e.target.value;
+    if (e.target.dataset?.threadInput) {
+      S.msgDraft[e.target.dataset.threadInput] = e.target.value;
+      fitComposer(e.target);
+    }
     if (e.target.id !== "lib-q") return;
     S.lib.q = e.target.value;
     S.lib.n = LIB_PAGE;

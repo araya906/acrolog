@@ -63,6 +63,11 @@ inside any figure.
 
 ## 4. Chat that feels like a messaging app
 
+**Status (2026-12-07):** first three steps built: bubbles with initials and day headings, a growing composer with a
+send button (Enter sends on a computer) and a characters-left note, and a *New messages* line kept on the device.
+Still to do: shared flow/figure cards inside the chat, a `before=` cursor for older messages. The chat moves to
+its own panel in section 5.
+
 **Goal.** Group boards and item comments (migration 0004) work, but they read like a form. They should feel like
 WhatsApp or Instagram DMs.
 
@@ -134,6 +139,10 @@ pointed to the transitions that exist, not straight to *whale*.
   can say *via Throne → …*) and with direction (most transitions are not symmetric). Built in the app from built-in
   flows plus your own and tracked community flows; nothing new on the server. A pure helper in `src/stats.js` style
   (`nextFigures(id)`), testable in Node.
+- **When creating a flow (main use).** In the flow editor, after you add a step, the step picker shows first the
+  figures that are known to follow the last one (*Next from Star: …*), then the rest. A step with no known way from
+  the previous one (e.g. Star → Whale) gets a gentle note, *No known transition between these two; add one in
+  between?*, never a block: the flow is still yours.
 - **UI.** In a figure's sheet: *Next from here*: a list of figures you can go to, each with the flow(s) that teach the
   move and your status there; tap to jump. Later, a small tree view (2 levels deep) in the same sheet. A figure with no
   known next moves says so and suggests creating a transition.
