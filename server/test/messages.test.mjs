@@ -70,10 +70,12 @@ test("delete: own message, or any as the organiser; stop sharing drops the comme
 
 test("messages older than 30 days are deleted; shared items are not", async () => {
   const old = Date.now() - MSG.ttl - 60000;
+  // A fresh id per run, so a row left behind by an interrupted run cannot break the count below.
+  const oldId = "mold" + Date.now().toString(16).padStart(11, "0") + Math.floor(Math.random() * 256).toString(16).padStart(2, "0");
   const keep = (await call(`/v1/groups/${gid}/items`, { method: "POST", key: A, body: { name: "Old but kept", type: "flow", level: 1, steps: ["throne"] } })).body.id;
-  execSync(`npx wrangler d1 execute acrolog --local --command "INSERT INTO group_messages (group_id, id, target, author, text, created) VALUES ('${gid}', 'm0000000000000old', '', 'x', 'from last month', ${old})"`,
+  execSync(`npx wrangler d1 execute acrolog --local --command "INSERT INTO group_messages (group_id, id, target, author, text, created) VALUES ('${gid}', '${oldId}', '', 'x', 'from last month', ${old})"`,
     { cwd: new URL("..", import.meta.url), stdio: "ignore" });
-  const count = () => JSON.parse(execSync(`npx wrangler d1 execute acrolog --local --json --command "SELECT COUNT(*) AS n FROM group_messages WHERE id = 'm0000000000000old'"`,
+  const count = () => JSON.parse(execSync(`npx wrangler d1 execute acrolog --local --json --command "SELECT COUNT(*) AS n FROM group_messages WHERE id = '${oldId}'"`,
     { cwd: new URL("..", import.meta.url) }).toString())[0].results[0].n;
   assert.equal(count(), 1);
   assert.deepEqual((await board(A)).body.messages, []); // the read deletes it first
