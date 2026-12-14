@@ -102,6 +102,8 @@ const flowHit = (it, q) => hits(q, nm(it), it.tag, txt(it.desc), it.by, t("ft_" 
 const myVideo = (id) => S.videos.find((v) => v.target === id);
 const link = (url, text) => `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>`;
 const opt = (v, label, sel) => `<option value="${esc(v)}" ${String(v) === String(sel) ? "selected" : ""}>${esc(label)}</option>`;
+// Each language named in itself, marked with its own lang so screen readers pronounce it right (WCAG 3.1.2).
+const langOpts = (sel) => Object.entries(LANGS).map(([k, v]) => `<option value="${k}" lang="${k}" ${k === sel ? "selected" : ""}>${esc(v)}</option>`).join("");
 
 function fmtDate(s, long = false) {
   if (!s) return "";
@@ -192,7 +194,7 @@ function applyStatic() {
   $$("[data-i18n-ph]").forEach((el) => { el.placeholder = t(el.dataset.i18nPh); });
   $$("[data-i18n-aria]").forEach((el) => { el.setAttribute("aria-label", t(el.dataset.i18nAria)); });
   $$("[data-i18n-list]").forEach((el) => { el.innerHTML = t.list(el.dataset.i18nList).map((x) => `<li>${esc(x)}</li>`).join(""); });
-  $("#lang").innerHTML = Object.entries(LANGS).map(([k, v]) => opt(k, v, S.lang)).join("");
+  $("#lang").innerHTML = langOpts(S.lang);
   const rv = S.roles.length === 2 ? "both" : S.roles[0];
   $$("[name=roles]").forEach((r) => { r.checked = r.value === rv; });
   $("#install").hidden = !S.install;
@@ -1691,7 +1693,7 @@ function welcomeSheet() {
   const rv = S.roles.length === 2 ? "both" : S.roles[0];
   return sheetTop(t("ob_title")) + `
     <p>${esc(t("ob_intro"))}</p>
-    <label><span>${esc(t("ob_lang"))}</span><select id="ob-lang">${Object.entries(LANGS).map(([k, v]) => opt(k, v, S.lang)).join("")}</select></label>
+    <label><span>${esc(t("ob_lang"))}</span><select id="ob-lang">${langOpts(S.lang)}</select></label>
     <fieldset><legend>${esc(t("roles_title"))}</legend><div class="choices">
       ${[["both", "roles_both"], ["base", "role_base"], ["flyer", "role_flyer"]].map(([v, k]) =>
         `<label><input type="radio" name="ob-roles" value="${v}" ${rv === v ? "checked" : ""}><span>${esc(t(k))}</span></label>`).join("")}</div></fieldset>
