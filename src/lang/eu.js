@@ -114,6 +114,7 @@ export default {
   save_session: "Gorde saioa",
   session_saved: "Saioa gorde da",
   session_empty: "Gehitu landutako zerbait, minutuak edo oharrak.",
+  minutes_max: "Minutuak gehienez {n} izan daitezke (24 h).",
   session_del_confirm: "Saio hau ezabatu?",
   history: "Historia",
   no_sessions: "Oraindik ez dago saiorik.",

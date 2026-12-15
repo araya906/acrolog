@@ -113,6 +113,7 @@ export default {
   save_session: "Save session",
   session_saved: "Session saved",
   session_empty: "Add something you practised, minutes or notes.",
+  minutes_max: "Minutes can be at most {n} (24 h).",
   session_del_confirm: "Delete this session?",
   history: "History",
   no_sessions: "No sessions yet.",
