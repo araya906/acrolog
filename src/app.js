@@ -77,7 +77,8 @@ const stepsOf = (fl) => (fl.steps || []).filter((id) => S.items.has(id));
 const tagOf = (it) => (it.tag || nm(it)).replace(/[^\p{L}\p{N}_]/gu, "").toLowerCase();
 const statusName = (v) => t.list("status")[v] ?? "";
 const pill = (v) => `<span class="st s${v}">${esc(statusName(v))}</span>`;
-const dots = (l) => `<span class="lvl" role="img" aria-label="${esc(t.list("levels")[l])}">${"●".repeat(l)}<i>${"●".repeat(4 - l)}</i></span>`;
+// Level meter: filled dots for the level, hollow ones for the rest (shape, not only colour, tells them apart).
+const dots = (l) => `<span class="lvl" role="img" aria-label="${esc(t.list("levels")[l])}">${"●".repeat(l)}<i>${"○".repeat(4 - l)}</i></span>`;
 // Photos: your own first, then the bundled reference photos (Wikimedia Commons, credited).
 const myPhotos = (id) => S.photos.filter((p) => p.target === id);
 const refPhotos = (id) => PHOTOS[id] || [];
