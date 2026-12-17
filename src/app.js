@@ -11,7 +11,7 @@ import { createGroup, joinGroup, getGroup, myGroups, leaveGroup, groupItems, sha
 import { GID_RE, SECRET_RE, GLIMITS, MSG, parseInvite, inviteLink, cleanGroupName, cleanMemberName, cleanMsgText } from "./groupcheck.js";
 import { cleanFlow, cleanVideo } from "./flowcheck.js";
 import { FIG_IDS } from "./catalog.js";
-import { dayText, stampText } from "./dates.js";
+import { dayText, stampText, numText } from "./dates.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -1051,7 +1051,7 @@ function kpiRow(xs) {
 function friendKpis(fr) {
   return kpiRow([
     [fr.stats.sessions, t("kpi_sessions")],
-    [(fr.stats.minutes / 60).toFixed(fr.stats.minutes >= 600 ? 0 : 1), t("kpi_hours")],
+    [numText(fr.stats.minutes / 60, S.lang, fr.stats.minutes >= 600 ? 0 : 1), t("kpi_hours")],
     [fr.stats.streak, t("kpi_streak")],
     [solidCount(fr), t("kpi_solid_any")]
   ]);
@@ -1527,7 +1527,7 @@ function idChips(list, fr, extra = () => "") {
 function togetherHtml(name, fr) {
   const tg = together(S.sessions, name);
   if (!tg.sessions.length) return `<p class="hint">${esc(t("together_none", { x: name }))}</p>`;
-  return `<p>${esc(t("together_line", { s: t(tg.sessions.length === 1 ? "n_session" : "n_sessions", { n: tg.sessions.length }), h: (tg.minutes / 60).toFixed(1), d: fmtDate(tg.last) }))}</p>
+  return `<p>${esc(t("together_line", { s: t(tg.sessions.length === 1 ? "n_session" : "n_sessions", { n: tg.sessions.length }), h: numText(tg.minutes / 60, S.lang, 1), d: fmtDate(tg.last) }))}</p>
     ${tg.top.length ? `<p class="hint">${esc(t("together_top"))}</p>${idChips(tg.top, fr, (x) => ` <small>×${x[1]}</small>`)}` : ""}
     <div class="row mt">${tg.sessions.slice(0, 8).map((s) => `<span class="tag">${esc(fmtDate(s.date))}</span>`).join("")}</div>`;
 }
@@ -1834,7 +1834,7 @@ function renderProgress() {
   const solid = F.filter((i) => st(i.id) >= 3).length;
   $("#kpis").innerHTML = [
     [tot.count, t("kpi_sessions")],
-    [(tot.minutes / 60).toFixed(tot.minutes >= 600 ? 0 : 1), t("kpi_hours")],
+    [numText(tot.minutes / 60, S.lang, tot.minutes >= 600 ? 0 : 1), t("kpi_hours")],
     [streakWeeks(S.sessions), t("kpi_streak")],
     [`${solid}/${F.length}`, t("kpi_solid")]
   ].map(([v, l]) => `<div class="kpi"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
