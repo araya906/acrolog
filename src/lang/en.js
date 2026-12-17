@@ -27,6 +27,8 @@ export default {
   video_credit: "Video listed on Acropedia; it belongs to its creator.",
   photo_credit: "Photo",
   my_photo: "Your photo",
+  photo_zoom: "Enlarge photo: {name}",
+  photo_close: "Close photo",
   add_photo: "Add your photo",
   photo_saved: "Photo saved on this device",
   photo_bad: "Could not read that image.",
