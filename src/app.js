@@ -1754,6 +1754,8 @@ function resetDraft() {
   $("#s-date").value = today();
 }
 
+// Longest session the log accepts: a whole day.
+const MAX_MIN = 1440;
 async function saveSession(ev) {
   ev.preventDefault();
   const d = S.draft;
@@ -1769,6 +1771,11 @@ async function saveSession(ev) {
     notes: $("#s-notes").value.trim()
   };
   if (!s.items.length && !s.minutes && !s.notes) return toast(t("session_empty"));
+  // A typo like 9000 for 90 would inflate total hours (and what friends see) for good: ask instead of saving.
+  if (s.minutes > MAX_MIN) {
+    $("#s-min").focus();
+    return toast(t("minutes_max", { n: MAX_MIN }));
+  }
   await put("sessions", s);
   markChanged();
   S.sessions = [s, ...S.sessions.filter((x) => x.id !== s.id)];
