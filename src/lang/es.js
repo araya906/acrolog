@@ -115,6 +115,7 @@ export default {
   save_session: "Guardar sesión",
   session_saved: "Sesión guardada",
   session_empty: "Añade algo practicado, minutos o notas.",
+  minutes_max: "Los minutos pueden ser como máximo {n} (24 h).",
   session_del_confirm: "¿Borrar esta sesión?",
   history: "Historial",
   no_sessions: "Aún no hay sesiones.",

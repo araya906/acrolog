@@ -4,6 +4,7 @@
   --warn-bg: #fff3d6; --warn-ink: #6b4a00; --err-bg: #fde4e1; --err-ink: #8a1f12; --ok-bg: #e2f2df; --ok-ink: #1f5a24;
   --s0: #c9ccd1; --s1: #e9b949; --s2: #e2853b; --s3: #3f9a68; --s4: #5b55c9;
   --radius: 12px; --tabs-h: 64px;
+  color-scheme: light dark; /* native controls (date picker icon, checkboxes, scrollbars) follow the theme */
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #12151a; --surface: #1c2027; --text: #eceae6; --muted: #a3a8b0; --line: #313640;
@@ -23,7 +24,7 @@ body.locked { overflow: hidden; }
 .top h1 { font-size: 1.1rem; margin: 0; }
 .top p { font-size: .78rem; margin: 0; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .top select { width: auto; flex: none; background: transparent; color: inherit; border: 1px solid #ffffff55; border-radius: 8px; padding: 4px; }
-.top select option { color: #000; }
+.top select option { color: var(--text); background: var(--surface); }
 main { max-width: 760px; margin: 0 auto; padding: 16px; }
 h2 { font-size: 1.15rem; margin: 0 0 8px; } h3 { font-size: 1rem; margin: 14px 0 6px; }
 fieldset { border: 0; margin: 0 0 14px; padding: 0; min-width: 0; }
@@ -95,7 +96,7 @@ input, select, textarea { width: 100%; font: inherit; color: var(--text); backgr
 .steps { font-style: italic; }
 .fav { color: var(--s1); }
 .lvl { color: var(--accent); font-size: .6rem; letter-spacing: 1px; white-space: nowrap; }
-.lvl i { color: var(--line); font-style: normal; }
+.lvl i { color: var(--muted); font-style: normal; } /* hollow dots; --muted keeps them above 3:1 in light and dark */
 .pills { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; margin-top: 2px; }
 .role { font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
 .st { font-size: .76rem; border-radius: 999px; padding: 1px 8px; color: #1c1f24; margin-right: 6px; }

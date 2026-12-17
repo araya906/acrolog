@@ -11,7 +11,7 @@ import { createGroup, joinGroup, getGroup, myGroups, leaveGroup, groupItems, sha
 import { GID_RE, SECRET_RE, GLIMITS, MSG, parseInvite, inviteLink, cleanGroupName, cleanMemberName, cleanMsgText } from "./groupcheck.js";
 import { cleanFlow, cleanVideo } from "./flowcheck.js";
 import { FIG_IDS } from "./catalog.js";
-import { dayText, stampText } from "./dates.js";
+import { dayText, stampText, numText } from "./dates.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -77,7 +77,8 @@ const stepsOf = (fl) => (fl.steps || []).filter((id) => S.items.has(id));
 const tagOf = (it) => (it.tag || nm(it)).replace(/[^\p{L}\p{N}_]/gu, "").toLowerCase();
 const statusName = (v) => t.list("status")[v] ?? "";
 const pill = (v) => `<span class="st s${v}">${esc(statusName(v))}</span>`;
-const dots = (l) => `<span class="lvl" role="img" aria-label="${esc(t.list("levels")[l])}">${"●".repeat(l)}<i>${"●".repeat(4 - l)}</i></span>`;
+// Level meter: filled dots for the level, hollow ones for the rest (shape, not only colour, tells them apart).
+const dots = (l) => `<span class="lvl" role="img" aria-label="${esc(t.list("levels")[l])}">${"●".repeat(l)}<i>${"○".repeat(4 - l)}</i></span>`;
 // Photos: your own first, then the bundled reference photos (Wikimedia Commons, credited).
 const myPhotos = (id) => S.photos.filter((p) => p.target === id);
 const refPhotos = (id) => PHOTOS[id] || [];
@@ -102,6 +103,8 @@ const flowHit = (it, q) => hits(q, nm(it), it.tag, txt(it.desc), it.by, t("ft_" 
 const myVideo = (id) => S.videos.find((v) => v.target === id);
 const link = (url, text) => `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>`;
 const opt = (v, label, sel) => `<option value="${esc(v)}" ${String(v) === String(sel) ? "selected" : ""}>${esc(label)}</option>`;
+// Each language named in itself, marked with its own lang so screen readers pronounce it right (WCAG 3.1.2).
+const langOpts = (sel) => Object.entries(LANGS).map(([k, v]) => `<option value="${k}" lang="${k}" ${k === sel ? "selected" : ""}>${esc(v)}</option>`).join("");
 
 function fmtDate(s, long = false) {
   if (!s) return "";
@@ -192,7 +195,7 @@ function applyStatic() {
   $$("[data-i18n-ph]").forEach((el) => { el.placeholder = t(el.dataset.i18nPh); });
   $$("[data-i18n-aria]").forEach((el) => { el.setAttribute("aria-label", t(el.dataset.i18nAria)); });
   $$("[data-i18n-list]").forEach((el) => { el.innerHTML = t.list(el.dataset.i18nList).map((x) => `<li>${esc(x)}</li>`).join(""); });
-  $("#lang").innerHTML = Object.entries(LANGS).map(([k, v]) => opt(k, v, S.lang)).join("");
+  $("#lang").innerHTML = langOpts(S.lang);
   const rv = S.roles.length === 2 ? "both" : S.roles[0];
   $$("[name=roles]").forEach((r) => { r.checked = r.value === rv; });
   $("#install").hidden = !S.install;
@@ -1076,7 +1079,7 @@ function kpiRow(xs) {
 function friendKpis(fr) {
   return kpiRow([
     [fr.stats.sessions, t("kpi_sessions")],
-    [(fr.stats.minutes / 60).toFixed(fr.stats.minutes >= 600 ? 0 : 1), t("kpi_hours")],
+    [numText(fr.stats.minutes / 60, S.lang, fr.stats.minutes >= 600 ? 0 : 1), t("kpi_hours")],
     [fr.stats.streak, t("kpi_streak")],
     [solidCount(fr), t("kpi_solid_any")]
   ]);
@@ -1552,7 +1555,7 @@ function idChips(list, fr, extra = () => "") {
 function togetherHtml(name, fr) {
   const tg = together(S.sessions, name);
   if (!tg.sessions.length) return `<p class="hint">${esc(t("together_none", { x: name }))}</p>`;
-  return `<p>${esc(t("together_line", { s: t(tg.sessions.length === 1 ? "n_session" : "n_sessions", { n: tg.sessions.length }), h: (tg.minutes / 60).toFixed(1), d: fmtDate(tg.last) }))}</p>
+  return `<p>${esc(t("together_line", { s: t(tg.sessions.length === 1 ? "n_session" : "n_sessions", { n: tg.sessions.length }), h: numText(tg.minutes / 60, S.lang, 1), d: fmtDate(tg.last) }))}</p>
     ${tg.top.length ? `<p class="hint">${esc(t("together_top"))}</p>${idChips(tg.top, fr, (x) => ` <small>×${x[1]}</small>`)}` : ""}
     <div class="row mt">${tg.sessions.slice(0, 8).map((s) => `<span class="tag">${esc(fmtDate(s.date))}</span>`).join("")}</div>`;
 }
@@ -1716,7 +1719,7 @@ function welcomeSheet() {
   const rv = S.roles.length === 2 ? "both" : S.roles[0];
   return sheetTop(t("ob_title")) + `
     <p>${esc(t("ob_intro"))}</p>
-    <label><span>${esc(t("ob_lang"))}</span><select id="ob-lang">${Object.entries(LANGS).map(([k, v]) => opt(k, v, S.lang)).join("")}</select></label>
+    <label><span>${esc(t("ob_lang"))}</span><select id="ob-lang">${langOpts(S.lang)}</select></label>
     <fieldset><legend>${esc(t("roles_title"))}</legend><div class="choices">
       ${[["both", "roles_both"], ["base", "role_base"], ["flyer", "role_flyer"]].map(([v, k]) =>
         `<label><input type="radio" name="ob-roles" value="${v}" ${rv === v ? "checked" : ""}><span>${esc(t(k))}</span></label>`).join("")}</div></fieldset>
@@ -1777,6 +1780,8 @@ function resetDraft() {
   $("#s-date").value = today();
 }
 
+// Longest session the log accepts: a whole day.
+const MAX_MIN = 1440;
 async function saveSession(ev) {
   ev.preventDefault();
   const d = S.draft;
@@ -1792,6 +1797,11 @@ async function saveSession(ev) {
     notes: $("#s-notes").value.trim()
   };
   if (!s.items.length && !s.minutes && !s.notes) return toast(t("session_empty"));
+  // A typo like 9000 for 90 would inflate total hours (and what friends see) for good: ask instead of saving.
+  if (s.minutes > MAX_MIN) {
+    $("#s-min").focus();
+    return toast(t("minutes_max", { n: MAX_MIN }));
+  }
   await put("sessions", s);
   markChanged();
   S.sessions = [s, ...S.sessions.filter((x) => x.id !== s.id)];
@@ -1859,7 +1869,7 @@ function renderProgress() {
   const solid = F.filter((i) => st(i.id) >= 3).length;
   $("#kpis").innerHTML = [
     [tot.count, t("kpi_sessions")],
-    [(tot.minutes / 60).toFixed(tot.minutes >= 600 ? 0 : 1), t("kpi_hours")],
+    [numText(tot.minutes / 60, S.lang, tot.minutes >= 600 ? 0 : 1), t("kpi_hours")],
     [streakWeeks(S.sessions), t("kpi_streak")],
     [`${solid}/${F.length}`, t("kpi_solid")]
   ].map(([v, l]) => `<div class="kpi"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
