@@ -36,3 +36,14 @@ export function stampText(date, lang) {
   if (!n) return date.toLocaleString(lang, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   return n.stamp({ m: n.months[date.getMonth()], d: date.getDate(), hm: `${pad(date.getHours())}:${pad(date.getMinutes())}` });
 }
+
+// Decimal comma for these languages when the browser has no number data for them (Basque in Chromium).
+const DECIMAL_COMMA = new Set(["es", "eu"]);
+
+// A number with a fixed count of decimals in the app's language ("1.5" in English, "1,5" in Spanish and Basque).
+export function numText(n, lang, digits = 0) {
+  let s;
+  try { s = new Intl.NumberFormat(lang, { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false }).format(n); } catch { s = n.toFixed(digits); }
+  if (DECIMAL_COMMA.has(lang) && digits > 0 && !s.includes(",")) s = s.replace(".", ",");
+  return s;
+}
