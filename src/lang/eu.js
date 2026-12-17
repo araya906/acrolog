@@ -28,6 +28,8 @@ export default {
   video_credit: "Acropedian zerrendatutako bideoa; egilearena da.",
   photo_credit: "Argazkia",
   my_photo: "Zure argazkia",
+  photo_zoom: "Argazkia handitu: {name}",
+  photo_close: "Argazkia itxi",
   add_photo: "Gehitu zure argazkia",
   photo_saved: "Argazkia gailu honetan gorde da",
   photo_bad: "Ezin izan da irudia irakurri.",

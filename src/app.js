@@ -627,6 +627,28 @@ function renderInbox() {
       <button type="button" class="btn small" data-act="ref-new" data-kind="flow" data-ref="${esc(r.id)}">${esc(t("inbox_new_flow"))}</button></div>`).join("");
 }
 
+// ---------- full-screen photo ----------
+// Focus moves into the photo and comes back to the thumbnail; the sheet behind can't be tabbed to meanwhile.
+let zoomOpener = null;
+function openZoom(b) {
+  const img = b.querySelector("img");
+  if (!img) return;
+  zoomOpener = b;
+  $("#zoom img").src = img.currentSrc || img.src;
+  $("#zoom img").alt = b.dataset.name || "";
+  $("#zoom").setAttribute("aria-label", t("photo_close"));
+  $("#zoom").hidden = false;
+  $("#sheet").inert = true;
+  $("#zoom").focus({ preventScroll: true });
+}
+function closeZoom() {
+  $("#zoom").hidden = true;
+  $("#zoom img").removeAttribute("src");
+  $("#sheet").inert = false;
+  if (zoomOpener?.isConnected) zoomOpener.focus({ preventScroll: true });
+  zoomOpener = null;
+}
+
 // ---------- detail / editor sheet ----------
 let sheetOpener = null;
 // While a sheet is open, the page behind it can't be focused or clicked: Tab stays in the dialog and
@@ -767,15 +789,18 @@ function sharedSheet(r) {
     <button type="button" class="btn ghost wide mt" data-act="close">${esc(t("shared_keep"))}</button>`;
 }
 
+// A photo that opens full screen: a real button, so it can be reached with Tab and opened with Enter or Space.
+const zoomable = (src, name, attrs = "") => `<button type="button" class="zoom-btn" data-act="zoom" data-name="${esc(name)}" aria-label="${esc(t("photo_zoom", { name }))}"><img src="${esc(src)}" alt=""${attrs}></button>`;
+
 // Photo strip: your own photos (deletable) + credited reference photos + an "Add photo" tile.
 function galleryHtml(it) {
-  const mine = myPhotos(it.id).map((p) => `<figure class="mine"><img src="${esc(p.url)}" alt="${esc(nm(it))}" data-act="zoom">
+  const mine = myPhotos(it.id).map((p) => `<figure class="mine">${zoomable(p.url, nm(it))}
       <figcaption>${esc(t("my_photo"))} · ${esc(fmtDate(p.added?.slice(0, 10)))}
       <button type="button" class="x" data-act="del-photo" data-photo="${esc(p.id)}" aria-label="${esc(t("delete"))}">×</button></figcaption></figure>`);
-  const refs = refPhotos(it.id).map((p) => `<figure><img src="${esc(p.src)}" alt="${esc(nm(it))}" loading="lazy" data-act="zoom">
+  const refs = refPhotos(it.id).map((p) => `<figure>${zoomable(p.src, nm(it), ' loading="lazy"')}
       <figcaption><span>${esc(t("photo_credit"))}: ${link(p.page, p.author || "Wikimedia Commons")}, ${link(p.licenseUrl, p.license)}</span></figcaption></figure>`);
   const yt = ytThumb(it.video);
-  const frame = yt ? [`<figure><img src="${esc(yt)}" alt="${esc(nm(it))}" loading="lazy" data-act="zoom" referrerpolicy="no-referrer">
+  const frame = yt ? [`<figure>${zoomable(yt, nm(it), ' loading="lazy" referrerpolicy="no-referrer"')}
       <figcaption><span>${esc(t("thumb_credit"))}${it.ap ? ` · ${link(ACROPEDIA_BASE + encodeURIComponent(it.ap) + "/", "Acropedia")}` : ""}</span></figcaption></figure>`] : [];
   const add = `<label class="add-photo"><input type="file" accept="image/*" data-change="add-photo" data-id="${esc(it.id)}">
       <span>＋</span>${esc(t("add_photo"))}</label>`;
@@ -2184,14 +2209,10 @@ async function onClick(e) {
       wrap.innerHTML = playerFrame(v);
       return b.replaceWith(wrap);
     }
-    case "zoom": {
-      $("#zoom img").src = b.src;
-      $("#zoom").hidden = false;
-      return;
-    }
+    case "zoom":
+      return openZoom(b);
     case "zoom-close":
-      $("#zoom").hidden = true;
-      return;
+      return closeZoom();
     case "del-photo": {
       if (!confirm(t("photo_del_confirm"))) return;
       const p = S.photos.find((x) => x.id === b.dataset.photo);
@@ -2515,9 +2536,12 @@ async function init() {
       box.closest(".thread")?.querySelector('[data-act="msg-send"]')?.click();
       return;
     }
+    if (!$("#zoom").hidden && (e.key === "Escape" || (e.target.id === "zoom" && (e.key === "Enter" || e.key === " ")))) {
+      e.preventDefault();
+      return closeZoom();
+    }
     if (e.key !== "Escape") return;
-    if (!$("#zoom").hidden) $("#zoom").hidden = true;
-    else if (S.sheet) closeSheet();
+    if (S.sheet) closeSheet();
   });
   $("#acropedia-all").href = ACROPEDIA_ALL;
   window.addEventListener("hashchange", onHash);
