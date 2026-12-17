@@ -151,3 +151,37 @@ pointed to the transitions that exist, not straight to *whale*.
   Expert) can be flagged as needing an intermediate figure.
 - **Open questions**: whether to weigh edges by how many flows use them; whether community flows should count before
   enough people track them (spam); how to show the tree at 375 px without a canvas library (plain nested lists first).
+
+## 10. Add a friend with a QR code
+
+**Goal.** At a jam, two people add each other by pointing a phone at the other's screen, instead of sending a link by
+WhatsApp.
+
+**Feasible, with no new third-party scripts and no CSP change** (the code is drawn as inline SVG; the camera needs no
+`connect-src`).
+
+- **Show my code.** Friends → *Show my QR code*: a big QR of your friend link, with your name under it and a
+  *Copy link* fallback. Drawn by a small QR encoder kept in the repo (`src/qr.js`: byte mode, error correction M), either
+  written for AcroLog or a vendored MIT encoder recorded in NOTICE.md. Black on white with a quiet zone, also in dark
+  mode, so cameras can read it.
+- **Keep the code small.** Today a friend link (`#add=<data>`) carries the whole snapshot (statuses of every figure),
+  often a few KB: too dense for a QR read from a screen. So the QR carries a *short* link instead:
+  - with *Keep friends updated automatically* on: `#add-id=<sync id>`, and the friend's app downloads the snapshot
+    from the Worker (`GET /v1/snaps?ids=…`, already exists). No server change.
+  - with sync off: the snapshot without recent sessions; if it is still above ~1,200 bytes, the sheet says the QR
+    needs sync on, or to share the link instead.
+  - `src/social.js` learns to read `#add-id=` (validated like `ID_RE`, 32 hex); the app shows the friend as
+    *waiting for their first sync* until the download arrives.
+- **Scan.** Two ways, both needed:
+  - **Phone camera app** (works everywhere): it reads the QR and opens the link, which opens AcroLog like a shared
+    link does today. Caveat to say in the app: on iPhone the link opens in Safari, whose storage is separate from the
+    AcroLog installed on the home screen; there, use the in-app scanner or *Paste a friend link*.
+  - **In-app scanner**: Friends → *Scan a friend's code* uses the camera (`getUserMedia`, asked only when tapped,
+    frames never stored or sent) with the browser's `BarcodeDetector` where it exists (Chrome on Android). Where it
+    does not (iPhone Safari, Firefox), hide the button rather than ship a big decoder; revisit later.
+- **Same rules as links**: anything decoded from a QR is untrusted and goes through `snapFromText` / `validateSnap`;
+  only `https://araya906.github.io/acrolog/` links are accepted.
+- **Group invites** (section 1) can reuse the same QR sheet for the `#join=` link.
+
+**Open questions**: whether a vendored decoder for iPhone is worth its size; a *Show my QR* shortcut on the Progress
+tab for jams.
