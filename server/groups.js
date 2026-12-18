@@ -15,12 +15,18 @@
 //          target "" = the group board, or an item id = comments on it. Last 100, oldest first.
 //   POST   /v1/groups/:id/messages { target, text } → { id, created }   (text ≤ 500 chars)
 //   DELETE /v1/groups/:id/messages/:msg     → { ok }            (who wrote it, or the group owner)
+//   PUT    /v1/groups/:id/progress  body = progress snapshot → { ok, updated }   show your progress to this group
+//   DELETE /v1/groups/:id/progress  → { ok }   stop showing it (your snapshot is deleted when no group shows it)
+//   GET    /v1/groups/:id/progress  → { progress: [{ handle, name, me, snap, updated }] }   members who show theirs
+//   PUT    /v1/groups/progress      body = progress snapshot → { ok, updated, groups }   update it everywhere you show it
+// A progress snapshot is the friend-link snapshot (src/social.js) without the sync id and recent sessions (the server
+// drops both). One per member, at most one upload every 10 s.
 // Messages are deleted 30 days after they were written: here on every messages call of the group, and for all
 // groups by the daily cron trigger (worker.js scheduled). Shared items are not affected.
 //
 // The invite secret is made here and returned once; only sha256(secret) is stored. Members are stored by sync id
 // (first 32 hex chars of sha256(key)), which is never returned: others see a per-group handle instead.
-import { GID_RE, GLIMITS, cleanGroupName, cleanMemberName, SECRET_RE, fingerprint, MID_RE, MSG, cleanMsgText, okTarget } from "../src/groupcheck.js";
+import { GID_RE, GLIMITS, cleanGroupName, cleanMemberName, SECRET_RE, fingerprint, MID_RE, MSG, cleanMsgText, okTarget, PROG, groupSnap } from "../src/groupcheck.js";
 import { cleanFlow, CID_RE, LIMITS } from "../src/flowcheck.js";
 import { bearer, day, readBody, spend } from "./flows.js";
 
@@ -32,6 +38,23 @@ export const purgeMessages = (env, gid = "") => (gid
   ? env.DB.prepare("DELETE FROM group_messages WHERE group_id = ? AND created < ?").bind(gid, Date.now() - MSG.ttl)
   : env.DB.prepare("DELETE FROM group_messages WHERE created < ?").bind(Date.now() - MSG.ttl)).run().catch(() => {});
 const dropMessages = (env, sql, ...args) => env.DB.prepare(sql).bind(...args).run().catch(() => {});
+// Shared progress (migration 0005). Before it runs these fail quietly where they are only clean-up.
+const dropProgress = async (env, gid, member = "") => {
+  await dropMessages(env, member ? "DELETE FROM group_progress WHERE group_id = ? AND member = ?" : "DELETE FROM group_progress WHERE group_id = ?",
+    ...(member ? [gid, member] : [gid]));
+  await dropMessages(env, "DELETE FROM member_snaps WHERE member NOT IN (SELECT member FROM group_progress)");
+};
+// Stores your progress snapshot (body already read). → a Response on refusal, or null when saved.
+async function saveSnap(env, me, body, json) {
+  const snap = groupSnap(body);
+  if (!snap) return json({ error: "bad_snap" }, 400);
+  const row = await env.DB.prepare("SELECT updated FROM member_snaps WHERE member = ?").bind(me).first();
+  const now = Date.now();
+  if (row && now - row.updated < PROG.minMs) return json({ error: "slow_down" }, 429);
+  await env.DB.prepare(`INSERT INTO member_snaps (member, data, updated) VALUES (?, ?, ?)
+    ON CONFLICT(member) DO UPDATE SET data = excluded.data, updated = excluded.updated`).bind(me, JSON.stringify(snap), now).run();
+  return null;
+}
 const NETWORK_WRITES_PER_DAY = 300; // a whole class on one wifi can join the same day
 
 const hex = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -73,6 +96,17 @@ export async function groupsRoute(req, env, url, parts, { json, sha256 }) {
       env.DB.prepare("INSERT INTO group_members (group_id, member, name, role, joined) VALUES (?, ?, ?, 'owner', ?)").bind(id, me, member, now)
     ]);
     return json({ id, secret, created: now }, 201);
+  }
+
+  // Your shared progress, updated in every group where you show it (no group: nothing to update).
+  if (parts.length === 3 && parts[2] === "progress" && m === "PUT") {
+    const n = (await env.DB.prepare("SELECT COUNT(*) AS n FROM group_progress WHERE member = ?").bind(me).first())?.n || 0;
+    if (!n) return json({ error: "not_sharing" }, 409);
+    const { body, error } = await readBody(req, PROG.body, json);
+    if (error) return error;
+    const refused = await saveSnap(env, me, body, json);
+    if (refused) return refused;
+    return json({ ok: true, groups: n });
   }
 
   const gid = parts[2];
@@ -122,6 +156,7 @@ export async function groupsRoute(req, env, url, parts, { json, sha256 }) {
         env.DB.prepare("DELETE FROM groups WHERE id = ? AND owner = ?").bind(gid, me)
       ]);
       await dropMessages(env, "DELETE FROM group_messages WHERE group_id = ?", gid);
+      await dropProgress(env, gid);
       return json({ ok: true, closed: true });
     }
     await env.DB.batch([
@@ -129,6 +164,7 @@ export async function groupsRoute(req, env, url, parts, { json, sha256 }) {
       env.DB.prepare("DELETE FROM group_members WHERE group_id = ? AND member = ?").bind(gid, me)
     ]);
     await dropMessages(env, "DELETE FROM group_messages WHERE group_id = ? AND author = ?", gid, me);
+    await dropProgress(env, gid, me);
     await dropMessages(env, "DELETE FROM group_messages WHERE group_id = ? AND target != '' AND target NOT IN (SELECT id FROM group_items WHERE group_id = ?)", gid, gid);
     return json({ ok: true, closed: false });
   }
@@ -177,6 +213,36 @@ export async function groupsRoute(req, env, url, parts, { json, sha256 }) {
       await env.DB.prepare("INSERT INTO group_items (group_id, id, author, data, fp, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?)")
         .bind(gid, id, me, data, fp, now, now).run();
       return json({ id, updated: now }, 201);
+    }
+  }
+  // Shared progress: members who turned it on for this group. Members only.
+  if (parts[3] === "progress" && parts.length === 4) {
+    if (!mine) return json({ error: "not_member" }, 403);
+    if (m === "GET") {
+      const { results } = await env.DB.prepare(
+        `SELECT gp.member, gm.name, s.data, s.updated FROM group_progress gp
+           JOIN group_members gm ON gm.group_id = gp.group_id AND gm.member = gp.member
+           JOIN member_snaps s ON s.member = gp.member
+         WHERE gp.group_id = ? ORDER BY gm.joined LIMIT ${GLIMITS.members}`).bind(gid).all();
+      const progress = [];
+      for (const r of results) progress.push({ handle: await handle(gid, r.member), name: r.name, me: r.member === me, snap: JSON.parse(r.data), updated: r.updated });
+      return json({ progress }, 200, noStore);
+    }
+    if (m === "PUT") {
+      const { body, error } = await readBody(req, PROG.body, json);
+      if (error) return error;
+      if (!groupSnap(body)) return json({ error: "bad_snap" }, 400);
+      const on = await env.DB.prepare("SELECT 1 AS x FROM group_progress WHERE group_id = ? AND member = ?").bind(gid, me).first();
+      if (!on && !(await canWrite())) return json({ error: "slow_down" }, 429);
+      const refused = await saveSnap(env, me, body, json);
+      // Turning it on in one more group right after an upload: the stored snapshot is a few seconds old, which is fine.
+      if (refused && !(on === null && refused.status === 429)) return refused;
+      await env.DB.prepare("INSERT OR IGNORE INTO group_progress (group_id, member, since) VALUES (?, ?, ?)").bind(gid, me, Date.now()).run();
+      return json({ ok: true });
+    }
+    if (m === "DELETE") {
+      await dropProgress(env, gid, me);
+      return json({ ok: true });
     }
   }
   // Messages: the group board and comments on shared items. Members only; gone after 30 days.

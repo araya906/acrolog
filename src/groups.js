@@ -2,7 +2,7 @@
 // with your sync key. Joining sends only the group id, its invite secret and the name you choose for the group.
 // Everything received goes through src/groupcheck.js and is escaped when rendered.
 import { call } from "./sync.js";
-import { GID_RE, SECRET_RE, GLIMITS, MID_RE, MSG, cleanGroup, cleanMine, cleanGroupName, cleanMemberName, cleanGroupItem, cleanMessage, cleanMsgText, okTarget } from "./groupcheck.js";
+import { GID_RE, SECRET_RE, GLIMITS, MID_RE, MSG, cleanGroup, cleanMine, cleanGroupName, cleanMemberName, cleanGroupItem, cleanMessage, cleanMsgText, okTarget, cleanCrew, groupSnap } from "./groupcheck.js";
 import { cleanFlow, CID_RE } from "./flowcheck.js";
 
 const auth = (key, body) => ({
@@ -82,4 +82,32 @@ export function postMessage(id, target, text, key) {
 export function deleteMessage(id, mid, key) {
   if (!GID_RE.test(id) || !MID_RE.test(mid)) throw new Error("bad_id");
   return call(`/v1/groups/${id}/messages/${mid}`, { method: "DELETE", ...auth(key) });
+}
+
+// Shared progress (roadmap §1): show your progress snapshot to a group, or stop. The snapshot is the friend-link one
+// without your sync id and sessions (removed here and again by the server).
+export function showProgress(id, snap, key) {
+  if (!GID_RE.test(id)) throw new Error("bad_id");
+  const body = groupSnap(snap);
+  if (!body) throw new Error("bad_snap");
+  return call(`/v1/groups/${id}/progress`, { method: "PUT", ...auth(key, body) });
+}
+
+export function hideProgress(id, key) {
+  if (!GID_RE.test(id)) throw new Error("bad_id");
+  return call(`/v1/groups/${id}/progress`, { method: "DELETE", ...auth(key) });
+}
+
+// Updates your snapshot in every group where you show it (one request for all of them).
+export function pushProgress(snap, key) {
+  const body = groupSnap(snap);
+  if (!body) throw new Error("bad_snap");
+  return call("/v1/groups/progress", { method: "PUT", ...auth(key, body) });
+}
+
+// → [cleanCrew]: the members of a group who show their progress there.
+export async function crewProgress(id, key) {
+  if (!GID_RE.test(id)) throw new Error("bad_id");
+  const r = await call(`/v1/groups/${id}/progress`, auth(key));
+  return (Array.isArray(r.progress) ? r.progress : []).slice(0, GLIMITS.members).map(cleanCrew).filter(Boolean);
 }

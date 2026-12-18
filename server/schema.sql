@@ -85,3 +85,20 @@ CREATE TABLE IF NOT EXISTS group_messages (
 );
 CREATE INDEX IF NOT EXISTS group_messages_target ON group_messages (group_id, target, created);
 CREATE INDEX IF NOT EXISTS group_messages_created ON group_messages (created);
+
+-- Shared progress in groups (also in migrations/0005_group_progress.sql).
+CREATE TABLE IF NOT EXISTS group_progress (
+  group_id TEXT NOT NULL,
+  member TEXT NOT NULL,                -- sync id; never returned (others see the per-group handle)
+  since INTEGER NOT NULL,
+  PRIMARY KEY (group_id, member)
+);
+CREATE INDEX IF NOT EXISTS group_progress_member ON group_progress (member);
+
+-- One progress snapshot per member, shown only in the groups they share it with. Statuses and totals only: the
+-- server drops the sync id and recent sessions. Deleted once the member shares it with no group.
+CREATE TABLE IF NOT EXISTS member_snaps (
+  member TEXT PRIMARY KEY,
+  data TEXT NOT NULL,
+  updated INTEGER NOT NULL
+);
