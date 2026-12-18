@@ -2,6 +2,7 @@
 // A group has a server-made id and a random invite secret; the invite link is <app>#join=<id>.<secret>.
 // Everything here comes from other people: keep only well-formed, bounded values. Pure: no DOM, no storage, no network.
 import { cleanLine, cleanListed, cleanPara, CID_RE } from "./flowcheck.js";
+import { validateSnap } from "./social.js";
 
 export const GID_RE = /^g[0-9a-f]{15}$/;           // group id (made by the server)
 export const SECRET_RE = /^[A-Za-z0-9_-]{32}$/;   // invite secret (24 random bytes, base64url)
@@ -76,4 +77,36 @@ export function cleanMessage(o) {
   const created = Number(o.created);
   if (!text || !okTime(created)) return null;
   return { id: o.id, target: o.target || "", text, name: cleanMemberName(o.name) || "?", mine: o.mine === true, created };
+}
+
+// Shared progress: a member may show the group their progress snapshot (the same format as friend links,
+// src/social.js), but never their sync id or recent sessions. One snapshot per member, shown only in the groups where
+// they turned it on. At most one upload every 10 s.
+export const PROG = { body: 64 * 1024, minMs: 10000 };
+
+// A snapshot as sent to the server → the object to store (sync id and sessions removed), or null if it is not one.
+export function groupSnap(o) {
+  if (!o || typeof o !== "object" || Array.isArray(o)) return null;
+  const { sy, rc, ...rest } = o;
+  try {
+    validateSnap(rest);
+  } catch {
+    return null;
+  }
+  return rest;
+}
+
+// One entry of GET /v1/groups/:id/progress → { handle, name, me, updated, snap (validateSnap) }, or null.
+export function cleanCrew(o) {
+  if (!o || !HANDLE_RE.test(o.handle || "")) return null;
+  const updated = Number(o.updated);
+  if (!okTime(updated)) return null;
+  let snap;
+  try {
+    snap = validateSnap(o.snap);
+  } catch {
+    return null;
+  }
+  // Never trust a sync id or sessions that came through a group.
+  return { handle: o.handle, name: cleanMemberName(o.name) || snap.name, me: o.me === true, updated, snap: { ...snap, sy: "", rc: [] } };
 }

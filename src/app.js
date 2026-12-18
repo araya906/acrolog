@@ -7,7 +7,7 @@ import { today, weekly, streakWeeks, totals, practice, statusOf, statusCounts, s
 import { SNAP_KEY, encodeSnap, decodeSnap, snapFromText, buildSnap, validateSnap, together, compare, sameName } from "./social.js";
 import { syncConfigured, syncUrl, pushSnap, pullSnaps, deleteSnap, newKey, sidFor } from "./sync.js";
 import { toItem, itemId, fetchCommunity, publishFlow, unpublishFlow, reportFlow } from "./community.js";
-import { createGroup, joinGroup, getGroup, myGroups, leaveGroup, groupItems, shareInGroup, unshareInGroup, listMessages, postMessage, deleteMessage } from "./groups.js";
+import { createGroup, joinGroup, getGroup, myGroups, leaveGroup, groupItems, shareInGroup, unshareInGroup, listMessages, postMessage, deleteMessage, showProgress, hideProgress, pushProgress, crewProgress } from "./groups.js";
 import { GID_RE, SECRET_RE, GLIMITS, MSG, parseInvite, inviteLink, cleanGroupName, cleanMemberName, cleanMsgText } from "./groupcheck.js";
 import { cleanFlow, cleanVideo } from "./flowcheck.js";
 import { FIG_IDS } from "./catalog.js";
@@ -53,7 +53,9 @@ const S = {
   groupView: new Map(), // id → the group as last fetched (members), only while the app is open
   msgs: new Map(), // "<group>|<target>" → { list, loading, err }: board ("" target) and comments, only while open
   msgDraft: {}, // "<group>|<target>" → text being written (kept across re-renders)
-  gshares: getSetting("gshares", {}) // item id → { group id: { cid, at } }: where your flows and figures are shared in groups
+  gshares: getSetting("gshares", {}), // item id → { group id: { cid, at } }: where your flows and figures are shared in groups
+  gprog: getSetting("gprog", {}), // group id → true: groups where you show your progress (server/groups.js, migration 0005)
+  crew: new Map() // group id → [cleanCrew]: members who show their progress there, only while the app is open
 };
 let t = makeT(S.lang);
 
@@ -95,6 +97,7 @@ const daysAgo = (iso) => Math.max(0, Math.floor((Date.now() - new Date(iso)) / 8
 const markChanged = () => {
   setSetting("changed", new Date().toISOString());
   schedulePush();
+  scheduleGroupPush();
 };
 // Search: case- and accent-insensitive ("lavadora" finds "Lavadora", "plancha" finds "Plancha", "egoera" finds "Egoera").
 const fold = (v) => String(v ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -897,6 +900,13 @@ const mySnap = () => buildSnap({
   includeSessions: getSetting("shareSessions", true)
 });
 
+// Your progress as a group sees it: statuses and totals, never your sync id or sessions (server/groups.js drops them too).
+const groupSnapNow = () => buildSnap({
+  me: { ...S.me, sync: false }, roles: S.roles, progress: S.progress, sessions: [], names: myNames(),
+  stats: { sessions: S.sessions.length, minutes: totals(S.sessions).minutes, streak: streakWeeks(S.sessions) },
+  includeSessions: false
+});
+
 const myLink = async () => `${location.origin}${location.pathname}#${SNAP_KEY}${await encodeSnap(mySnap())}`;
 
 // ---------- automatic sync (optional; server/worker.js) ----------
@@ -910,6 +920,27 @@ function schedulePush() {
   if (!syncOn()) return;
   clearTimeout(pushTimer);
   pushTimer = setTimeout(pushMine, SYNC_DELAY);
+}
+
+// Shared progress in groups: one upload updates every group where you show it, a few seconds after a change.
+let groupPushTimer = null;
+const groupProgressOn = () => syncConfigured() && !!S.me?.key && Object.keys(S.gprog).some((id) => S.groups.some((g) => g.id === id));
+function scheduleGroupPush(ms = SYNC_DELAY) {
+  if (!groupProgressOn()) return;
+  clearTimeout(groupPushTimer);
+  groupPushTimer = setTimeout(pushGroupProgress, ms);
+}
+
+async function pushGroupProgress() {
+  clearTimeout(groupPushTimer);
+  groupPushTimer = null;
+  if (!groupProgressOn() || !navigator.onLine) return;
+  try {
+    await pushProgress(groupSnapNow(), S.me.key);
+  } catch (e) {
+    if (e.status === 429) return scheduleGroupPush(12000);
+    if (e.message === "not_sharing") { S.gprog = {}; setSetting("gprog", S.gprog); }
+  }
 }
 
 async function pushMine() {
@@ -1162,6 +1193,8 @@ async function forgetGroup(id) {
   dropThreads(id);
   S.groups = S.groups.filter((g) => g.id !== id);
   S.groupView.delete(id);
+  S.crew.delete(id);
+  if (S.gprog[id]) { delete S.gprog[id]; setSetting("gprog", S.gprog); }
   saveGroups();
   await storeGroupItems(id, []);
   for (const it of [...S.items.values()].filter((i) => gshareOf(i.id)[id])) await setGshare(it, id, null);
@@ -1242,12 +1275,47 @@ async function syncGroup(id) {
   if (!mine) return;
   rememberGroup(id, mine.secret, g);
   await storeGroupItems(id, items.filter((f) => !f.mine));
+  await loadCrew(id);
   // Your shares the server no longer has (removed by the organiser) stop showing as shared.
   const live = new Set(items.filter((f) => f.mine).map((f) => f.id));
   for (const it of [...S.items.values()].filter((i) => gshareOf(i.id)[id] && !live.has(gshareOf(i.id)[id].cid))) await setGshare(it, id, null);
   await loadCommunity();
   refresh();
 }
+
+// Members who show their progress in this group. A Worker without migration 0005 answers with an error: then the
+// section just says it could not load.
+async function loadCrew(id) {
+  try {
+    const list = await crewProgress(id, S.me.key);
+    S.crew.set(id, list);
+    // The server is the truth about whether yours is shown (e.g. turned off from another phone with the same key).
+    const on = list.some((c) => c.me);
+    if (!!S.gprog[id] !== on) { on ? (S.gprog[id] = true) : delete S.gprog[id]; setSetting("gprog", S.gprog); }
+  } catch {
+    S.crew.delete(id);
+  }
+}
+
+// Turn showing your progress to a group on or off.
+const setGroupProgress = (id, on) => groupTask(async () => {
+  try {
+    if (on) await showProgress(id, groupSnapNow(), S.me.key);
+    else await hideProgress(id, S.me.key);
+  } catch (e) {
+    // A Worker from before this feature answers 404 not_found (or 500 without migration 0005): that must not read as
+    // "the group is gone" (groupTask would forget it), so say the server needs updating instead.
+    if ((e?.status === 404 && e.message === "not_found") || e?.status === 500) {
+      toast(t("gprog_not_ready", { x: `${e.status} ${e.message}` }));
+      return;
+    }
+    throw e;
+  }
+  on ? (S.gprog[id] = true) : delete S.gprog[id];
+  setSetting("gprog", S.gprog);
+  await loadCrew(id);
+  toast(t(on ? "gprog_shown" : "gprog_hidden"));
+});
 
 // Items shared in a group by others: kept with the community cache (store "community", id "gi-<id>", group: gid).
 async function storeGroupItems(gid, list) {
@@ -1498,11 +1566,31 @@ function groupSheet(id) {
     <div class="row"><button type="button" class="btn primary" data-act="group-share" data-id="${esc(id)}">${esc(t("group_share"))}</button>
       <button type="button" class="btn ghost" data-act="group-copy" data-id="${esc(id)}">${esc(t("copy_link"))}</button></div>
     ${members}
+    ${g ? crewHtml(id) : ""}
     ${g ? groupItemsHtml(id) : ""}
     ${g ? threadHtml(id, "", owner) : ""}
     <div class="row mt"><button type="button" class="btn small" data-act="group-refresh" data-id="${esc(id)}" ${groupBusy ? "disabled aria-busy=\"true\"" : ""}>${esc(t("group_refresh"))}</button>
       <button type="button" class="btn small danger" data-act="group-leave" data-id="${esc(id)}">${esc(t(owner ? "group_close" : "group_leave"))}</button></div>
     <p class="hint">${esc(t(owner ? "group_close_hint" : "group_leave_hint"))}</p>`;
+}
+
+// Crew progress: your switch, then each member who shows theirs, with what you could train together.
+function crewHtml(gid) {
+  const crew = S.crew.get(gid);
+  const on = !!S.gprog[gid];
+  const how = (x) => ` <small>${esc(t(x.how))}</small>`;
+  const others = (crew || []).filter((c) => !c.me);
+  const row = (c) => {
+    const pair = compare(S.progress, c.snap, S.roles).pair.slice(0, 6);
+    return `<li><b>${esc(c.name)}</b> <span class="hint">${esc(t("gprog_line", { s: solidCount(c.snap), d: fmtDate(c.snap.at.slice(0, 10)) }))}</span>
+      ${pair.length ? `<p class="hint">${esc(t("pair_title"))}</p>${idChips(pair, c.snap, how)}` : ""}</li>`;
+  };
+  return `<h3>${esc(t("gprog_title"))}</h3>
+    <label class="check"><input type="checkbox" id="gprog-on" data-id="${esc(gid)}" ${on ? "checked" : ""} ${groupBusy ? "disabled" : ""}><span>${esc(t("gprog_on"))}</span></label>
+    <p class="hint">${esc(t("gprog_hint"))}</p>
+    ${!crew ? `<p class="hint">${esc(t("gprog_err"))}</p>`
+      : others.length ? `<ul class="members">${others.map(row).join("")}</ul>`
+      : `<p class="hint">${esc(t(on ? "gprog_none_yet" : "gprog_none"))}</p>`}`;
 }
 
 function groupItemsHtml(gid) {
@@ -2348,6 +2436,9 @@ async function onClick(e) {
       S.groups = [];
       S.groupView.clear();
       S.gshares = {};
+      S.gprog = {};
+      S.crew.clear();
+      clearTimeout(groupPushTimer);
       for (const it of [...S.items.values()].filter((i) => i.pub)) await unpublishItem(it.id, false).catch(() => {});
       await clearAll();
       S.me = null;
@@ -2410,6 +2501,7 @@ async function onChange(e) {
   }
   if (el.id === "sync-on") return setSync(el.checked);
   if (el.id === "comm-auto") return setSetting("commAuto", el.checked);
+  if (el.id === "gprog-on" && GID_RE.test(el.dataset.id || "")) return setGroupProgress(el.dataset.id, el.checked);
   if (el.id === "friend-alias") {
     const fr = S.friends.find((f) => f.id === el.dataset.id);
     if (!fr) return;
