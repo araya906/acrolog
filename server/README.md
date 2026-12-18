@@ -203,3 +203,31 @@ npx wrangler deploy
 `deploy` also registers the daily cron (Cloudflare dashboard → the Worker → Settings → Triggers shows it). Test locally:
 apply 0004 with `--local`, start `wrangler dev` as above (add `--test-scheduled` to fire the cron with
 `curl "http://127.0.0.1:8787/__scheduled?cron=17+3+*+*+*"`), then `node --test test/messages.test.mjs`.
+
+## Shared progress in groups (added 2026-12-18, roadmap §1)
+
+Each member chooses per group whether the crew sees their progress (*Show my progress to this group*). Two tables
+(migration 0005): `group_progress` (who shows it where) and `member_snaps` (one snapshot per member). The snapshot is
+the friend-link one (`src/social.js`) **without the sync id and recent sessions**: the app leaves them out and the
+server drops them again (`groupSnap` in `../src/groupcheck.js`). Members only; others see the per-group handle.
+One upload updates every group where you show it, at most one every 10 s. Turning it off, leaving or closing the group
+removes the row, and the snapshot is deleted when no group shows it any more.
+
+- `PUT /v1/groups/:id/progress` with the snapshot → `{ ok }` (turn it on for this group and store the snapshot).
+- `DELETE /v1/groups/:id/progress` → `{ ok }` (turn it off).
+- `GET /v1/groups/:id/progress` → `{ progress: [{ handle, name, me, snap, updated }] }` (members who show theirs).
+- `PUT /v1/groups/progress` with the snapshot → `{ ok, groups }`, or `409 not_sharing` when you show it nowhere.
+
+Deploy (owner, once), from this `server/` folder:
+
+```powershell
+npx wrangler d1 execute acrolog --remote --file migrations/0005_group_progress.sql
+```
+
+```powershell
+npx wrangler deploy
+```
+
+Until then the app's switch says the server needs updating and nothing else changes. Test locally: apply 0005 with
+`--local`, start `wrangler dev` as above, then `node --test test/progress.test.mjs` (takes about 40 s: it waits out
+the 10 s upload limit three times).

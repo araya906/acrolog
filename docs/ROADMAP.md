@@ -5,6 +5,14 @@ emails, no ads or trackers, everything from other people validated and escaped, 
 
 ## 1. Groups (practice crews) with comments
 
+**Status (2026-12-18):** built: create/join/leave with an invite link (0003), flows and figures shared only in a
+group, the board and item comments (0004), and now **shared progress, step 1** (0005): a per-group *Show my progress
+to this group* switch, one snapshot per member (statuses and totals; the server drops the sync id and sessions)
+updated a few seconds after each change, and a *Crew progress* list with what you could train together with each
+member. Still to do, one night each: (a) crew-wide view in a figure's sheet (*who in my groups can base / fly
+this*); (b) the organiser can rotate the invite secret and remove a member; (c) check groups on open (opt-in, like
+community flows).
+
 **Goal.** A jam crew, class or festival group shares flows and progress in one place and can comment on them, without
 anyone creating an account.
 
