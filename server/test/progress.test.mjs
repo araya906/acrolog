@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cleanCrew, groupSnap } from "../../src/groupcheck.js";
-import { buildSnap } from "../../src/social.js";
+import { buildSnap, crewOn } from "../../src/social.js";
 
 const BASE = process.env.BASE || "http://127.0.0.1:8787";
 if (/workers\.dev|https:/.test(BASE)) throw new Error("Run these tests against a local Worker only.");
@@ -71,6 +71,9 @@ test("update everywhere with one upload; at most one every 10 s", async () => {
   assert.equal(up.body.groups, 1);
   const p = Object.fromEntries((await crew(B)).body.progress.map(cleanCrew).map((c) => [c.name, c.snap.p.throne]));
   assert.deepEqual(p, { Ane: [4, 0, false], Bo: [0, 3, false] });
+  // The crew-wide view in a figure's sheet, as Ane sees it: herself left out.
+  const seen = crewOn([{ gid, gname: "Prog crew", list: (await crew(A)).body.progress.map(cleanCrew) }], "throne");
+  assert.deepEqual(seen, [{ name: "Bo", base: 0, flyer: 3, best: 3, groups: [{ gid, gname: "Prog crew" }] }]);
 });
 
 test("stop showing, leaving and closing remove it", async () => {
@@ -102,4 +105,19 @@ test("groupSnap and cleanCrew drop what a group must not see, and reject junk", 
   assert.equal(cleanCrew({ handle: "zz", updated: 1, snap: s }), null);
   assert.equal(cleanCrew({ handle: "0123456789abcdef", updated: 9e15, snap: s }), null);
   assert.equal(cleanCrew({ handle: "0123456789abcdef", updated: 1, snap: { a: "x" } }), null);
+});
+
+test("crewOn: roles they practise, best first, one entry per person across groups, junk ignored", () => {
+  const m = (name, p, roles = ["base", "flyer"], me = false) => ({ name, me, snap: { name, roles, p } });
+  const crews = [
+    { gid: "g1", gname: "Jam", list: [m("Me", { throne: [4, 4] }, undefined, true), m("Ane", { throne: [2, 0] }), m("Bo", { throne: [0, 4] }),
+      m("Flyer only", { throne: [4, 1] }, ["flyer"]), m("Zero", { throne: [0, 0] }), m("Other", { star: [3, 3] }), null, { name: "x" }] },
+    { gid: "g2", gname: "Class", list: [m("ane", { throne: [2, 0] }), m("Ane", { throne: [3, 0] })] },
+    { gid: "g3", gname: "Bad", list: "nope" }
+  ];
+  const r = crewOn(crews, "throne");
+  assert.deepEqual(r.map((x) => [x.name, x.base, x.flyer, x.groups.map((g) => g.gid).join("+")]),
+    [["Bo", 0, 4, "g1"], ["Ane", 3, 0, "g2"], ["Ane", 2, 0, "g1+g2"], ["Flyer only", 0, 1, "g1"]]);
+  assert.equal(crewOn(crews, "throne", 2).length, 2);
+  assert.deepEqual(crewOn(null, "throne"), []);
 });

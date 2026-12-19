@@ -356,6 +356,8 @@ export default {
   log_partners_hint: "Personas con las que has practicado que aún no están vinculadas a un amigo.",
   last_on: "última el {d}",
   friends_on_item: "Amigos:",
+  crew_on_item: "En mis grupos:",
+  crew_on_chip: "{x} ({g}): abrir el grupo",
   // Sincronización automática
   sync_label: "Mantener a mis amigos al día automáticamente",
   sync_hint: "Sube tu resumen (los mismos datos que tu enlace) al servidor de sincronización de AcroLog unos segundos después de cada cambio, y descarga el último progreso de tus amigos al abrir la app. Tus amigos también deben activarlo. Después de activarlo, envía tu enlace una vez más: así las apps de tus amigos saben dónde encontrar tus novedades. Al desactivarlo se borra tu copia del servidor.",

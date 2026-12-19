@@ -119,7 +119,9 @@ node --test test/flows.test.mjs
 ```
 
 To try the app against it, serve the app on port 8124 and run `localStorage.setItem("al.syncUrl", '"http://127.0.0.1:8787"')`
-in the browser console (local addresses only; see `src/sync.js`), then reload.
+in the browser console (local addresses only; see `src/sync.js`), then reload. The page's CSP (`connect-src` in
+`index.html`) only allows `https://*.workers.dev`, so the browser blocks `http://127.0.0.1:8787` unless the test
+browser bypasses CSP (e.g. Playwright `browser.newContext({ bypassCSP: true })`). Don't widen the CSP for this.
 
 ### Community API
 
