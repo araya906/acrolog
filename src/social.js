@@ -139,3 +139,25 @@ export function compare(mine, friend, myRoles) {
   const sort = (xs) => xs.sort((a, b) => b.score - a.score).slice(0, 10);
   return { pair: sort(pair), learn: sort(learn), teach: sort(teach) };
 }
+
+// Crew-wide view of one figure or flow (roadmap §1): members of your groups who show their progress there and have
+// started it, in a role they practise. crews: [{ gid, gname, list: [cleanCrew] }]. Yourself is left out.
+// The same person in several groups (same name and same statuses here) is one entry listing those groups.
+// → [{ name, base, flyer, best, groups: [{ gid, gname }] }], best first, then by name; at most `max`.
+export function crewOn(crews, id, max = 12) {
+  const out = [];
+  for (const { gid, gname, list } of Array.isArray(crews) ? crews : []) {
+    for (const c of Array.isArray(list) ? list : []) {
+      if (!c || c.me || !c.snap?.p) continue;
+      const [b, f] = c.snap.p[id] || [0, 0];
+      const roles = c.snap.roles || [];
+      const base = roles.includes("base") ? b : 0, flyer = roles.includes("flyer") ? f : 0;
+      if (!base && !flyer) continue;
+      const name = c.name || c.snap.name || "?";
+      const same = out.find((e) => sameName(e.name, name) && e.base === base && e.flyer === flyer);
+      if (same) { if (!same.groups.some((g) => g.gid === gid)) same.groups.push({ gid, gname }); continue; }
+      out.push({ name, base, flyer, best: Math.max(base, flyer), groups: [{ gid, gname }] });
+    }
+  }
+  return out.sort((a, b) => b.best - a.best || a.name.localeCompare(b.name)).slice(0, max);
+}
