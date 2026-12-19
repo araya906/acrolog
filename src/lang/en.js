@@ -356,6 +356,8 @@ export default {
   log_partners_hint: "People you practised with who aren't linked to a friend yet.",
   last_on: "last on {d}",
   friends_on_item: "Friends:",
+  crew_on_item: "In my groups:",
+  crew_on_chip: "{x} ({g}): open the group",
   // Automatic sync
   sync_label: "Keep friends updated automatically",
   sync_hint: "Uploads your snapshot (the same data as your link) to the AcroLog sync server a few seconds after each change, and downloads your friends' latest progress when you open the app. Friends need it on too. After turning it on, send your link once more: it tells your friends' apps where to find your updates. Turning it off deletes your copy from the server.",
