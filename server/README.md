@@ -173,6 +173,12 @@ As for community flows, plus `npx wrangler d1 execute acrolog --local --file mig
 - `GET /v1/groups/:id` → `{ id, name, created, role, members: [{ handle, name, role, joined, me }] }` (members only).
 - `POST /v1/groups/:id/members` with `{ secret, name }` → `{ ok, group }` (join, or change your name in it).
 - `DELETE /v1/groups/:id/members/me` → `{ ok, closed }` (`closed: true` when the owner left and the group was deleted).
+- `DELETE /v1/groups/:id/members/:handle` → `{ ok }` (owner only, added 2026-12-20): removes that member with the same
+  clean-up as leaving (their items, messages and progress in the group). They can rejoin with the invite link until the
+  owner makes a new one.
+- `POST /v1/groups/:id/secret` → `{ ok, secret }` (owner only, added 2026-12-20): a new invite secret, returned once;
+  old links stop working, members stay. `GET /v1/groups/:id` also returns `invite`, the first 8 hex chars of
+  `sha256(secret)`, so members' apps know when their saved link is old. No migration: deploy the Worker again.
 - `GET /v1/groups/:id/items` → `{ items: [{ id, ...flow, mine, created, updated }] }` (members only, max 200).
 - `POST /v1/groups/:id/items` with a flow or figure (same JSON and limits as community flows) → `{ id, updated }`.
 - `PUT /v1/groups/:id/items/:item` (who shared it) / `DELETE /v1/groups/:id/items/:item` (who shared it, or the owner).

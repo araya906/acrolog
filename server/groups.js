@@ -4,9 +4,11 @@
 //
 //   GET    /v1/groups                       → { groups: [{ id, name, role, count }] }   the groups you are in
 //   POST   /v1/groups          { name, member }  → { id, secret, created }            create (you are its owner)
-//   GET    /v1/groups/:id                   → { id, name, created, role, members: [{ handle, name, role, joined, me }] }
+//   GET    /v1/groups/:id                   → { id, name, created, role, invite, members: [{ handle, name, role, joined, me }] }
 //   POST   /v1/groups/:id/members { secret, name } → { ok, group }                    join (or rename yourself)
 //   DELETE /v1/groups/:id/members/me        → { ok, closed }   leave (your shared items go too); the owner leaving deletes the group
+//   DELETE /v1/groups/:id/members/:handle   → { ok }   the owner removes a member (same clean-up as leaving)
+//   POST   /v1/groups/:id/secret            → { ok, secret }   the owner makes a new invite link; old links stop working
 //   GET    /v1/groups/:id/items             → { items: [{ id, ...flow, mine, created, updated }] }   shared in the group
 //   POST   /v1/groups/:id/items   body = flow or figure (as community flows) → { id, updated }   share it in the group
 //   PUT    /v1/groups/:id/items/:item       → { id, updated }   update (who shared it only)
@@ -26,7 +28,7 @@
 //
 // The invite secret is made here and returned once; only sha256(secret) is stored. Members are stored by sync id
 // (first 32 hex chars of sha256(key)), which is never returned: others see a per-group handle instead.
-import { GID_RE, GLIMITS, cleanGroupName, cleanMemberName, SECRET_RE, fingerprint, MID_RE, MSG, cleanMsgText, okTarget, PROG, groupSnap } from "../src/groupcheck.js";
+import { GID_RE, HANDLE_RE, GLIMITS, cleanGroupName, cleanMemberName, SECRET_RE, fingerprint, MID_RE, MSG, cleanMsgText, okTarget, PROG, groupSnap } from "../src/groupcheck.js";
 import { cleanFlow, CID_RE, LIMITS } from "../src/flowcheck.js";
 import { bearer, day, readBody, spend } from "./flows.js";
 
@@ -54,6 +56,17 @@ async function saveSnap(env, me, body, json) {
   await env.DB.prepare(`INSERT INTO member_snaps (member, data, updated) VALUES (?, ?, ?)
     ON CONFLICT(member) DO UPDATE SET data = excluded.data, updated = excluded.updated`).bind(me, JSON.stringify(snap), now).run();
   return null;
+}
+// A member leaves or is removed: their membership, what they shared and wrote, their progress, and comments on
+// items that are gone.
+async function dropMember(env, gid, member) {
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM group_items WHERE group_id = ? AND author = ?").bind(gid, member),
+    env.DB.prepare("DELETE FROM group_members WHERE group_id = ? AND member = ?").bind(gid, member)
+  ]);
+  await dropMessages(env, "DELETE FROM group_messages WHERE group_id = ? AND author = ?", gid, member);
+  await dropProgress(env, gid, member);
+  await dropMessages(env, "DELETE FROM group_messages WHERE group_id = ? AND target != '' AND target NOT IN (SELECT id FROM group_items WHERE group_id = ?)", gid, gid);
 }
 const NETWORK_WRITES_PER_DAY = 300; // a whole class on one wifi can join the same day
 
@@ -120,7 +133,8 @@ export async function groupsRoute(req, env, url, parts, { json, sha256 }) {
       `SELECT member, name, role, joined FROM group_members WHERE group_id = ? ORDER BY joined LIMIT ${GLIMITS.members}`).bind(gid).all();
     const members = [];
     for (const r of results) members.push({ handle: await handle(gid, r.member), name: r.name, role: r.role, joined: r.joined, me: r.member === me });
-    return { id: gid, name: group.name, created: group.created, role, members };
+    // invite: the start of sha256(secret), so a member's app can tell whether its saved link is still the current one.
+    return { id: gid, name: group.name, created: group.created, role, invite: String(group.secret_hash).slice(0, 8), members };
   };
 
   if (parts.length === 3 && m === "GET") {
@@ -159,14 +173,34 @@ export async function groupsRoute(req, env, url, parts, { json, sha256 }) {
       await dropProgress(env, gid);
       return json({ ok: true, closed: true });
     }
-    await env.DB.batch([
-      env.DB.prepare("DELETE FROM group_items WHERE group_id = ? AND author = ?").bind(gid, me),
-      env.DB.prepare("DELETE FROM group_members WHERE group_id = ? AND member = ?").bind(gid, me)
-    ]);
-    await dropMessages(env, "DELETE FROM group_messages WHERE group_id = ? AND author = ?", gid, me);
-    await dropProgress(env, gid, me);
-    await dropMessages(env, "DELETE FROM group_messages WHERE group_id = ? AND target != '' AND target NOT IN (SELECT id FROM group_items WHERE group_id = ?)", gid, gid);
+    await dropMember(env, gid, me);
     return json({ ok: true, closed: false });
+  }
+
+  // The organiser removes a member (by handle). Same clean-up as leaving. They can join again with the invite link
+  // until the organiser makes a new one.
+  if (parts.length === 5 && parts[3] === "members" && m === "DELETE") {
+    if (!mine) return json({ error: "not_member" }, 403);
+    if (mine.role !== "owner") return json({ error: "forbidden" }, 403);
+    if (!HANDLE_RE.test(parts[4] || "")) return json({ error: "bad_id" }, 400);
+    const { results } = await env.DB.prepare("SELECT member FROM group_members WHERE group_id = ? LIMIT ?").bind(gid, GLIMITS.members + 1).all();
+    let who = null;
+    for (const r of results) if ((await handle(gid, r.member)) === parts[4]) { who = r.member; break; }
+    if (!who) return json({ error: "not_found" }, 404);
+    if (who === me) return json({ error: "use_leave" }, 400);
+    if (!(await canWrite())) return json({ error: "slow_down" }, 429);
+    await dropMember(env, gid, who);
+    return json({ ok: true });
+  }
+
+  // The organiser makes a new invite secret: old links stop working, members stay. Returned once, like on create.
+  if (parts.length === 4 && parts[3] === "secret" && m === "POST") {
+    if (!mine) return json({ error: "not_member" }, 403);
+    if (mine.role !== "owner") return json({ error: "forbidden" }, 403);
+    if (!(await canWrite())) return json({ error: "slow_down" }, 429);
+    const secret = newSecret();
+    await env.DB.prepare("UPDATE groups SET secret_hash = ? WHERE id = ? AND owner = ?").bind(await sha256(secret), gid, me).run();
+    return json({ ok: true, secret });
   }
 
   // Flows and figures shared only in this group. Members only, like everything else here.
