@@ -7,7 +7,7 @@ import { today, weekly, streakWeeks, totals, practice, statusOf, statusCounts, s
 import { SNAP_KEY, encodeSnap, decodeSnap, snapFromText, buildSnap, validateSnap, together, compare, sameName, crewOn } from "./social.js";
 import { syncConfigured, syncUrl, pushSnap, pullSnaps, deleteSnap, newKey, sidFor } from "./sync.js";
 import { toItem, itemId, fetchCommunity, publishFlow, unpublishFlow, reportFlow } from "./community.js";
-import { createGroup, joinGroup, getGroup, myGroups, leaveGroup, groupItems, shareInGroup, unshareInGroup, listMessages, postMessage, deleteMessage, showProgress, hideProgress, pushProgress, crewProgress } from "./groups.js";
+import { createGroup, joinGroup, getGroup, myGroups, leaveGroup, removeMember, newInvite, inviteCurrent, groupItems, shareInGroup, unshareInGroup, listMessages, postMessage, deleteMessage, showProgress, hideProgress, pushProgress, crewProgress } from "./groups.js";
 import { GID_RE, SECRET_RE, GLIMITS, MSG, parseInvite, inviteLink, cleanGroupName, cleanMemberName, cleanMsgText } from "./groupcheck.js";
 import { cleanFlow, cleanVideo } from "./flowcheck.js";
 import { FIG_IDS } from "./catalog.js";
@@ -1211,7 +1211,8 @@ function renderFriends() {
 function cleanGroups(list) {
   return (Array.isArray(list) ? list : []).filter((g) => g && GID_RE.test(g.id || "") && SECRET_RE.test(g.secret || ""))
     .slice(0, GLIMITS.joined).map((g) => ({ id: g.id, secret: g.secret, name: cleanGroupName(g.name) || "?",
-      role: g.role === "owner" ? "owner" : "member", count: Math.min(GLIMITS.members, Math.max(1, Math.floor(Number(g.count)) || 1)) }));
+      role: g.role === "owner" ? "owner" : "member", count: Math.min(GLIMITS.members, Math.max(1, Math.floor(Number(g.count)) || 1)),
+      old: g.old === true })); // old: the organiser made a new invite link since you saved this one
 }
 
 function saveGroups() {
@@ -1312,6 +1313,8 @@ async function syncGroup(id) {
   const mine = S.groups.find((x) => x.id === id);
   if (!mine) return;
   rememberGroup(id, mine.secret, g);
+  const now = S.groups.find((x) => x.id === id);
+  if (now) { now.old = !(await inviteCurrent(now.secret, g.invite)); saveGroups(); }
   await storeGroupItems(id, items.filter((f) => !f.mine));
   await loadCrew(id);
   // Your shares the server no longer has (removed by the organiser) stop showing as shared.
@@ -1596,14 +1599,17 @@ function groupSheet(id) {
   const g = S.groupView.get(id);
   const owner = local.role === "owner";
   const members = g ? `<h3>${esc(t("group_members", { n: g.members.length }))}</h3>
-    <ul class="members">${g.members.map((m) => `<li><b>${esc(m.name)}</b>${m.me ? ` <span class="hint">(${esc(t("group_you"))})</span>` : ""}${m.role === "owner" ? ` <span class="badge">${esc(t("group_owner"))}</span>` : ""}</li>`).join("")}</ul>`
+    <ul class="members">${g.members.map((m) => `<li${owner && !m.me ? ` class="member-row"` : ""}><span><b>${esc(m.name)}</b>${m.me ? ` <span class="hint">(${esc(t("group_you"))})</span>` : ""}${m.role === "owner" ? ` <span class="badge">${esc(t("group_owner"))}</span>` : ""}</span>${owner && !m.me
+      ? `<button type="button" class="btn small ghost" data-act="group-remove" data-id="${esc(id)}" data-h="${esc(m.handle)}" aria-label="${esc(t("group_remove_label", { x: m.name }))}" ${groupBusy ? "disabled" : ""}>${esc(t("group_remove"))}</button>` : ""}</li>`).join("")}</ul>`
     : `<p class="hint" aria-live="polite">${esc(t(groupBusy ? "group_loading" : "group_err"))}</p>`;
   return sheetTop(local.name) + `
     ${owner ? `<p class="hint">${esc(t("group_by_you"))}</p>` : ""}
     <h3>${esc(t("group_invite_title"))}</h3>
-    <p class="hint">${esc(t("group_invite_hint"))}</p>
+    ${local.old && !owner ? `<p class="hint">${esc(t("group_invite_old"))}</p>` : `<p class="hint">${esc(t("group_invite_hint"))}</p>
     <div class="row"><button type="button" class="btn primary" data-act="group-share" data-id="${esc(id)}">${esc(t("group_share"))}</button>
-      <button type="button" class="btn ghost" data-act="group-copy" data-id="${esc(id)}">${esc(t("copy_link"))}</button></div>
+      <button type="button" class="btn ghost" data-act="group-copy" data-id="${esc(id)}">${esc(t("copy_link"))}</button></div>`}
+    ${owner ? `<div class="row"><button type="button" class="btn small" data-act="group-invite-new" data-id="${esc(id)}" ${groupBusy ? "disabled" : ""}>${esc(t("group_invite_new"))}</button></div>
+    <p class="hint">${esc(t("group_invite_new_hint"))}</p>` : ""}
     ${members}
     ${g ? crewHtml(id) : ""}
     ${g ? groupItemsHtml(id) : ""}
@@ -2209,6 +2215,29 @@ async function onClick(e) {
         closeSheet();
         refresh();
         toast(t("gitem_removed"));
+      });
+    }
+    case "group-invite-new": {
+      const g = S.groups.find((x) => x.id === id);
+      if (!g || g.role !== "owner" || !confirm(t("group_invite_new_confirm"))) return;
+      return groupTask(async () => {
+        const secret = await newInvite(id, S.me.key);
+        Object.assign(g, { secret, old: false });
+        saveGroups();
+        toast(t("group_invite_new_done"));
+      });
+    }
+    case "group-remove": {
+      const m = S.groupView.get(id)?.members.find((x) => x.handle === b.dataset.h && !x.me);
+      if (!m || !confirm(t("group_remove_confirm", { x: m.name }))) return;
+      return groupTask(async () => {
+        try {
+          await removeMember(id, m.handle, S.me.key);
+        } catch (e) {
+          if (e?.status !== 404) throw e; // already gone
+        }
+        await syncGroup(id);
+        toast(t("group_removed", { x: m.name }));
       });
     }
     case "group-share": return shareGroup(id, false);
