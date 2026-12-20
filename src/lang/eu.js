@@ -357,6 +357,8 @@ export default {
   log_partners_hint: "Oraindik lagun bati lotu gabe dauden kideak.",
   last_on: "azkena {d}",
   friends_on_item: "Lagunak:",
+  crew_on_item: "Nire taldeetan:",
+  crew_on_chip: "{x} ({g}): ireki taldea",
   // Sinkronizazio automatikoa
   sync_label: "Eguneratu lagunak automatikoki",
   sync_hint: "Zure argazkia (estekaren datu berak) AcroLog sinkronizazio-zerbitzarira igotzen du aldaketa bakoitzaren segundo batzuetara, eta zure lagunen azken aurrerapena deskargatzen du aplikazioa irekitzean. Lagunek ere aktibatuta izan behar dute. Aktibatu ondoren, bidali zure esteka berriro behin: zure lagunen aplikazioei zure eguneraketak non aurkitu esaten die. Desaktibatzeak zure kopia zerbitzaritik ezabatzen du.",

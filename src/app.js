@@ -4,7 +4,7 @@ import { PHOTOS } from "./photos.js";
 import { videoInfo, platformName, shrinkImage } from "./media.js";
 import { all, put, remove, clearAll, exportAll, importAll, getSetting, setSetting } from "./store.js";
 import { today, weekly, streakWeeks, totals, practice, statusOf, statusCounts, suggestions, findUrl, igInfo, tagUrl } from "./stats.js";
-import { SNAP_KEY, encodeSnap, decodeSnap, snapFromText, buildSnap, validateSnap, together, compare, sameName } from "./social.js";
+import { SNAP_KEY, encodeSnap, decodeSnap, snapFromText, buildSnap, validateSnap, together, compare, sameName, crewOn } from "./social.js";
 import { syncConfigured, syncUrl, pushSnap, pullSnaps, deleteSnap, newKey, sidFor } from "./sync.js";
 import { toItem, itemId, fetchCommunity, publishFlow, unpublishFlow, reportFlow } from "./community.js";
 import { createGroup, joinGroup, getGroup, myGroups, leaveGroup, groupItems, shareInGroup, unshareInGroup, listMessages, postMessage, deleteMessage, showProgress, hideProgress, pushProgress, crewProgress } from "./groups.js";
@@ -663,6 +663,7 @@ function openSheet(state) {
   if (state.type === "item" || state.type === "group") S.msgs.clear(); // board and comments: fresh on each open
   S.sheet = state;
   renderSheet();
+  if (state.type === "item") loadCrews();
   $("#sheet").hidden = false;
   document.body.classList.add("locked");
   setBackgroundInert(true);
@@ -749,6 +750,7 @@ function itemSheet(it) {
       <div class="status-seg">${STATUS.map((v) => `<button type="button" class="s${v}" data-act="status" data-id="${esc(it.id)}" data-role="${r}" data-v="${v}" aria-pressed="${p[r] === v}">${esc(statusName(v))}</button>`).join("")}</div></fieldset>`).join("")}
     <p class="hint">${esc(pr ? t("practiced_last", { n: pr.count, d: fmtDate(pr.last) }) : t("never_practiced"))}</p>
     ${friendsOnItem(it.id)}
+    ${crewOnItem(it.id)}
     <div class="row">
       <button type="button" class="btn primary" data-act="log-today" data-id="${esc(it.id)}">${esc(t("log_today"))}</button>
       <button type="button" class="btn ghost" data-act="fav" data-id="${esc(it.id)}" aria-pressed="${p.fav}">${p.fav ? "★" : "☆"} ${esc(t("fav"))}</button>
@@ -808,6 +810,41 @@ function galleryHtml(it) {
   const add = `<label class="add-photo"><input type="file" accept="image/*" data-change="add-photo" data-id="${esc(it.id)}">
       <span>＋</span>${esc(t("add_photo"))}</label>`;
   return `<div class="photos">${[...mine, ...refs, ...frame].join("")}${add}</div>`;
+}
+
+// Crew-wide view: members of your groups who show their progress there and have this one ("who in my groups can
+// base / fly this?"). Filled in place once loadCrews() has the groups' crew progress, so typing in Notes is not lost.
+function crewOnItem(id) {
+  const crews = S.groups.filter((g) => S.crew.has(g.id)).map((g) => ({ gid: g.id, gname: g.name, list: S.crew.get(g.id) }));
+  const xs = crewOn(crews, id);
+  if (!xs.length) return `<div id="crew-on" data-id="${esc(id)}"></div>`;
+  const role = (x, r) => (x[r] ? `${t("role_" + r)[0]} ${statusName(x[r])}` : "");
+  return `<div class="friends-on" id="crew-on" data-id="${esc(id)}"><span class="hint">${esc(t("crew_on_item"))}</span>${xs.map((x) => {
+    const where = x.groups.map((g) => g.gname).join(", ");
+    return `<button type="button" class="chip" data-act="group" data-id="${esc(x.groups[0].gid)}" aria-label="${esc(t("crew_on_chip", { x: x.name, g: where }))}">
+      <span class="dot s${x.best}"></span>${esc(x.name)} <small>${esc([role(x, "base"), role(x, "flyer")].filter(Boolean).join(" · "))} · ${esc(where)}</small></button>`;
+  }).join("")}</div>`;
+}
+
+function paintCrewOn() {
+  const box = $("#crew-on");
+  if (box && S.sheet?.type === "item" && box.dataset.id === S.sheet.id) box.outerHTML = crewOnItem(S.sheet.id);
+}
+
+// Crew progress of all your groups, for crewOnItem(). Read-only requests, at most once every 5 minutes per group
+// (opening a group sheet refreshes it too). A Worker without migration 0005 just shows nothing here.
+const CREW_TTL = 5 * 60e3;
+const crewAt = new Map();
+let crewLoading = null;
+function loadCrews() {
+  if (crewLoading || !syncConfigured() || !S.me?.key || !S.groups.length) return crewLoading;
+  const due = S.groups.filter((g) => Date.now() - (crewAt.get(g.id) || 0) > CREW_TTL).slice(0, 20);
+  if (!due.length) return null;
+  crewLoading = Promise.all(due.map((g) => loadCrew(g.id))).finally(() => {
+    crewLoading = null;
+    paintCrewOn();
+  });
+  return crewLoading;
 }
 
 // Friends' status on one figure or flow ("who can help me with this?").
@@ -1194,6 +1231,7 @@ async function forgetGroup(id) {
   S.groups = S.groups.filter((g) => g.id !== id);
   S.groupView.delete(id);
   S.crew.delete(id);
+  crewAt.delete(id);
   if (S.gprog[id]) { delete S.gprog[id]; setSetting("gprog", S.gprog); }
   saveGroups();
   await storeGroupItems(id, []);
@@ -1286,6 +1324,7 @@ async function syncGroup(id) {
 // Members who show their progress in this group. A Worker without migration 0005 answers with an error: then the
 // section just says it could not load.
 async function loadCrew(id) {
+  crewAt.set(id, Date.now());
   try {
     const list = await crewProgress(id, S.me.key);
     S.crew.set(id, list);
@@ -2438,6 +2477,7 @@ async function onClick(e) {
       S.gshares = {};
       S.gprog = {};
       S.crew.clear();
+      crewAt.clear();
       clearTimeout(groupPushTimer);
       for (const it of [...S.items.values()].filter((i) => i.pub)) await unpublishItem(it.id, false).catch(() => {});
       await clearAll();

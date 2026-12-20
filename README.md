@@ -42,7 +42,9 @@ no build step, vanilla ES modules, IndexedDB on the device, no server, works off
   shared item has **comments**; members only, 500 characters, and **deleted automatically after 30 days** (shared
   flows and figures stay). Leaving removes what you shared and wrote. **Crew progress** (opt-in per group): *Show my progress to this
   group* lets members see your statuses and totals (never sessions, partners or notes), updated a few seconds after each
-  change, and the group lists what you could train together with each member who shows theirs. Needs the sync Worker
+  change, and the group lists what you could train together with each member who shows theirs. Every figure and flow
+  sheet then shows **In my groups**: who in your groups (among those who show their progress) has it, as base and as
+  flyer, and in which group. Needs the sync Worker
   with migrations 0003, 0004 and 0005 (see [server/README.md](server/README.md)).
 - **Roadmap**: more crew progress in groups, chats panel, a tree of figures: see [docs/ROADMAP.md](docs/ROADMAP.md).
 - **Easy to use**: a short welcome on first run (language, roles, how tracking works), a **list / grid** switch on
