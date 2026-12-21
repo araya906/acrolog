@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { cleanGroup, cleanMine, parseInvite, inviteLink, cleanGroupItem } from "../../src/groupcheck.js";
+import { cleanGroup, cleanMine, parseInvite, inviteLink, cleanGroupItem, cleanMessage, mergeMine, unreadCount } from "../../src/groupcheck.js";
 
 const BASE = process.env.BASE || "http://127.0.0.1:8787";
 if (/workers\.dev|https:/.test(BASE)) throw new Error("Run these tests against a local Worker only.");
@@ -168,4 +168,48 @@ test("cleanGroup and parseInvite reject junk", () => {
   assert.equal(g.role, "member");
   assert.equal(parseInvite("#join=g0123456789abcde.short"), null);
   assert.equal(parseInvite("#join=g0123456789abcde." + "a".repeat(33)), null);
+});
+
+test("checking groups on open: closed or removed groups are gone, new board messages are counted (roadmap §1c)", async () => {
+  const D = rnd(), E = rnd();
+  const mine = async (key) => (await call("/v1/groups", { key })).body.groups.map(cleanMine).filter(Boolean);
+  const make = async (name) => (await call("/v1/groups", { method: "POST", key: D, body: { name, member: "Dani" } })).body;
+  const g1 = await make("Stays"), g2 = await make("Closes");
+  for (const g of [g1, g2]) assert.equal((await call(`/v1/groups/${g.id}/members`, { method: "POST", key: E, body: { secret: g.secret, name: "Eki" } })).status, 200);
+  // What Eki's phone saved when joining (plus one group it never knew about on the server).
+  const saved = [g1, g2].map((g) => ({ id: g.id, secret: g.secret, name: "old name", role: "member", count: 1, old: false }));
+  let m = mergeMine(saved, await mine(E));
+  assert.deepEqual(m.gone, []);
+  assert.deepEqual(m.groups.map((g) => [g.name, g.count, g.secret]), [["Stays", 2, g1.secret], ["Closes", 2, g2.secret]]);
+  // The board: Dani writes twice, Eki once; Eki has seen nothing yet, then the first one.
+  await call(`/v1/groups/${g1.id}/messages`, { method: "POST", key: D, body: { text: "one" } });
+  await call(`/v1/groups/${g1.id}/messages`, { method: "POST", key: E, body: { text: "mine" } });
+  await sleep(1600);
+  await call(`/v1/groups/${g1.id}/messages`, { method: "POST", key: D, body: { text: "two" } });
+  const board = (await call(`/v1/groups/${g1.id}/messages`, { key: E })).body.messages.map(cleanMessage);
+  assert.equal(board.length, 3);
+  assert.equal(unreadCount(board, 0), 2);
+  assert.equal(unreadCount(board, board.find((x) => x.text === "one").created), 1);
+  assert.equal(unreadCount(board, Math.max(...board.map((x) => x.created))), 0);
+  // Dani closes one group: Eki's next check drops it and keeps the other.
+  assert.equal((await call(`/v1/groups/${g2.id}/members/me`, { method: "DELETE", key: D })).body.closed, true);
+  m = mergeMine(m.groups, await mine(E));
+  assert.deepEqual(m.gone, [{ id: g2.id, name: "Closes" }]);
+  assert.deepEqual(m.groups.map((g) => g.id), [g1.id]);
+  // Dani removes Eki from the other one: nothing left.
+  const eki = cleanGroup((await call("/v1/groups/" + g1.id, { key: D })).body).members.find((x) => !x.me);
+  assert.equal((await call(`/v1/groups/${g1.id}/members/${eki.handle}`, { method: "DELETE", key: D })).status, 200);
+  m = mergeMine(m.groups, await mine(E));
+  assert.deepEqual([m.groups, m.gone.map((g) => g.id)], [[], [g1.id]]);
+  await call(`/v1/groups/${g1.id}/members/me`, { method: "DELETE", key: D });
+});
+
+test("mergeMine and unreadCount ignore junk", () => {
+  const id = "g0123456789abcde";
+  assert.deepEqual(mergeMine(null, null), { groups: [], gone: [] });
+  assert.deepEqual(mergeMine([null, { id: "nope" }, { id, name: "a", secret: "s" }], [{ id: "x" }, null]), { groups: [], gone: [{ id, name: "a" }] });
+  assert.deepEqual(mergeMine([{ id, name: "a", secret: "s", role: "member", count: 3 }], [{ id, name: "", role: "", count: 0 }]).groups,
+    [{ id, name: "a", secret: "s", role: "member", count: 3 }]);
+  assert.equal(unreadCount(null, 5), 0);
+  assert.equal(unreadCount([null, { created: "x" }, { created: 9 }, { created: 9, mine: true }], "junk"), 1);
 });
