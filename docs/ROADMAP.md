@@ -5,14 +5,17 @@ emails, no ads or trackers, everything from other people validated and escaped, 
 
 ## 1. Groups (practice crews) with comments
 
-**Status (2026-12-19):** built: create/join/leave with an invite link (0003), flows and figures shared only in a
+**Status (2026-12-20):** built: create/join/leave with an invite link (0003), flows and figures shared only in a
 group, the board and item comments (0004), **shared progress, step 1** (0005): a per-group *Show my progress
 to this group* switch, one snapshot per member (statuses and totals; the server drops the sync id and sessions)
 updated a few seconds after each change, and a *Crew progress* list with what you could train together with each
-member; and now (a) the **crew-wide view** in every figure and flow sheet: *In my groups* lists who (among members
+member; (a) the **crew-wide view** in every figure and flow sheet: *In my groups* lists who (among members
 showing their progress) has it, as base and as flyer, and in which group (`crewOn` in `src/social.js`; read-only,
-at most once every 5 minutes per group; no Worker change). Still to do, one night each: (b) the organiser can rotate
-the invite secret and remove a member; (c) check groups on open (opt-in, like community flows).
+at most once every 5 minutes per group; no Worker change); and now (b) **organiser tools**: *Remove* next to each
+member (`DELETE /v1/groups/:id/members/:handle`, same clean-up as leaving) and *Make a new invite link*
+(`POST /v1/groups/:id/secret`: old links stop working, members stay). `GET /v1/groups/:id` returns the first 8 hex
+of the invite hash, so a member whose saved link is old is told to ask the organiser instead of sharing a dead link.
+No migration. Still to do, one night: (c) check groups on open (opt-in, like community flows).
 
 **Goal.** A jam crew, class or festival group shares flows and progress in one place and can comment on them, without
 anyone creating an account.

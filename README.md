@@ -34,7 +34,9 @@ no build step, vanilla ES modules, IndexedDB on the device, no server, works off
   *Share with the community when I save* tick box (off by default), so you choose per flow whether it is uploaded.
 - **Groups (optional, first step)**: Friends → **Groups** → *Create a group* gives an invite link
   (`…#join=<id>.<secret>`) to send to your jam, class or festival crew; opening it (or pasting it) joins with the name you
-  choose. Each group shows its members; leaving removes you, and the organiser leaving closes the group for everyone.
+  choose. Each group shows its members; leaving removes you, and the organiser leaving closes the group for everyone. The
+  organiser can **remove a member** and **make a new invite link** (old links stop working; members who still have the
+  old one are told to ask for the new one).
   Members only, nothing public; the server stores the group name, members' chosen names and `sha256` of the invite
   secret. **Share a flow or figure only with a group**: any built-in or own one → *Share with a group* in its sheet, or tick the group in the editor when creating or editing; members see it in the
   group and can track or copy it, but only you can update it, stop sharing it or take it to the community (the server

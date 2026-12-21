@@ -7,6 +7,7 @@ import { validateSnap } from "./social.js";
 export const GID_RE = /^g[0-9a-f]{15}$/;           // group id (made by the server)
 export const SECRET_RE = /^[A-Za-z0-9_-]{32}$/;   // invite secret (24 random bytes, base64url)
 export const HANDLE_RE = /^[0-9a-f]{16}$/;        // a member as others see them (not their sync id)
+export const INVITE_RE = /^[0-9a-f]{8}$/;         // start of sha256(current invite secret), from GET /v1/groups/:id
 export const GLIMITS = { body: 1024, name: 60, member: 40, members: 100, owned: 20, joined: 50, items: 200 };
 export const JOIN_KEY = "join=";
 
@@ -24,7 +25,8 @@ export const inviteLink = (base, id, secret) => `${base}#${JOIN_KEY}${id}.${secr
 const okTime = (t) => Number.isFinite(t) && t > 0 && t <= 8.64e15;
 const ROLES = new Set(["owner", "member"]);
 
-// A group as GET /v1/groups/:id returns it → { id, name, created, role, members: [{ handle, name, role, joined, me }] }, or null.
+// A group as GET /v1/groups/:id returns it → { id, name, created, role, members: [{ handle, name, role, joined, me }], invite }, or null.
+// invite is "" when the Worker is older than 2026-12-20.
 export function cleanGroup(o) {
   if (!o || !GID_RE.test(o.id || "")) return null;
   const name = cleanGroupName(o.name);
@@ -36,7 +38,8 @@ export function cleanGroup(o) {
     return { handle: m.handle, name: cleanMemberName(m.name) || "?", role: ROLES.has(m.role) ? m.role : "member",
       joined: okTime(joined) ? joined : created, me: m.me === true };
   }).filter(Boolean);
-  return { id: o.id, name, created, role: ROLES.has(o.role) ? o.role : "member", members };
+  return { id: o.id, name, created, role: ROLES.has(o.role) ? o.role : "member", members,
+    invite: typeof o.invite === "string" && INVITE_RE.test(o.invite) ? o.invite : "" };
 }
 
 // One entry of GET /v1/groups (the groups you are in) → { id, name, role, count }, or null.

@@ -2,7 +2,7 @@
 // with your sync key. Joining sends only the group id, its invite secret and the name you choose for the group.
 // Everything received goes through src/groupcheck.js and is escaped when rendered.
 import { call } from "./sync.js";
-import { GID_RE, SECRET_RE, GLIMITS, MID_RE, MSG, cleanGroup, cleanMine, cleanGroupName, cleanMemberName, cleanGroupItem, cleanMessage, cleanMsgText, okTarget, cleanCrew, groupSnap } from "./groupcheck.js";
+import { GID_RE, SECRET_RE, HANDLE_RE, GLIMITS, MID_RE, MSG, cleanGroup, cleanMine, cleanGroupName, cleanMemberName, cleanGroupItem, cleanMessage, cleanMsgText, okTarget, cleanCrew, groupSnap } from "./groupcheck.js";
 import { cleanFlow, CID_RE } from "./flowcheck.js";
 
 const auth = (key, body) => ({
@@ -43,6 +43,29 @@ export async function leaveGroup(id, key) {
   if (!GID_RE.test(id)) throw new Error("bad_id");
   const r = await call(`/v1/groups/${id}/members/me`, { method: "DELETE", ...auth(key) });
   return { closed: r.closed === true };
+}
+
+// The organiser removes a member (their handle in this group). → { ok }
+export async function removeMember(id, handle, key) {
+  if (!GID_RE.test(id) || !HANDLE_RE.test(handle)) throw new Error("bad_id");
+  await call(`/v1/groups/${id}/members/${handle}`, { method: "DELETE", ...auth(key) });
+  return { ok: true };
+}
+
+// The organiser makes a new invite secret (old links stop working). → the new secret
+export async function newInvite(id, key) {
+  if (!GID_RE.test(id)) throw new Error("bad_id");
+  const r = await call(`/v1/groups/${id}/secret`, { method: "POST", ...auth(key) });
+  if (!SECRET_RE.test(r.secret || "")) throw new Error("bad_reply");
+  return r.secret;
+}
+
+// Whether a saved invite secret is still the group's current one (invite = start of its sha256, from getGroup).
+// Unknown (old Worker, no invite): true.
+export async function inviteCurrent(secret, invite) {
+  if (!invite) return true;
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("").startsWith(invite);
 }
 
 // Flows and figures shared only in a group (members only). → [cleanGroupItem]

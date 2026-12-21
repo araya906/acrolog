@@ -3,6 +3,7 @@
 // then: node --test test/groups.test.mjs        (BASE=http://127.0.0.1:8787 by default)
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { cleanGroup, cleanMine, parseInvite, inviteLink, cleanGroupItem } from "../../src/groupcheck.js";
 
 const BASE = process.env.BASE || "http://127.0.0.1:8787";
@@ -111,6 +112,41 @@ test("items: shared only with members; only the author can take one to the commu
   assert.equal((await call(`/v1/groups/${gid}/items`, { key: A })).body.items.length, 2);
   await call(`/v1/groups/${gid}/members/me`, { method: "DELETE", key: C });
   assert.deepEqual((await call(`/v1/groups/${gid}/items`, { key: A })).body.items.map((i) => i.name), [flow.name]);
+});
+
+test("the organiser removes a member and makes a new invite link", async () => {
+  const join = (key, sec, name) => call(`/v1/groups/${gid}/members`, { method: "POST", key, body: { secret: sec, name } });
+  assert.equal((await join(C, secret, "Cai")).status, 200);
+  await call(`/v1/groups/${gid}/items`, { method: "POST", key: C, body: { kind: "fig", name: "Cai figure", cat: "standing", level: 1, by: "Cai" } });
+  assert.equal((await call(`/v1/groups/${gid}/messages`, { method: "POST", key: C, body: { target: "", text: "hi from Cai" } })).status, 201);
+  const g = cleanGroup((await call("/v1/groups/" + gid, { key: A })).body);
+  const cai = g.members.find((m) => m.name === "Cai"), ane = g.members.find((m) => m.me);
+  assert.equal(g.invite, createHash("sha256").update(secret).digest("hex").slice(0, 8));
+  // Only the organiser; not yourself; only real handles.
+  assert.equal((await call(`/v1/groups/${gid}/members/${cai.handle}`, { method: "DELETE", key: B })).status, 403);
+  assert.equal((await call(`/v1/groups/${gid}/members/${ane.handle}`, { method: "DELETE", key: A })).body.error, "use_leave");
+  assert.equal((await call(`/v1/groups/${gid}/members/zz`, { method: "DELETE", key: A })).status, 400);
+  assert.equal((await call(`/v1/groups/${gid}/members/0123456789abcdef`, { method: "DELETE", key: A })).status, 404);
+  const r = await call(`/v1/groups/${gid}/members/${cai.handle}`, { method: "DELETE", key: A });
+  assert.deepEqual([r.status, r.body], [200, { ok: true }]);
+  assert.equal((await call("/v1/groups/" + gid, { key: C })).status, 403);
+  assert.ok(!(await call(`/v1/groups/${gid}/items`, { key: A })).body.items.some((i) => i.name === "Cai figure"));
+  assert.ok(!(await call(`/v1/groups/${gid}/messages`, { key: A })).body.messages.some((x) => x.text === "hi from Cai"));
+  assert.equal(cleanGroup((await call("/v1/groups/" + gid, { key: A })).body).members.length, 2);
+  // New invite secret: organiser only; the old link stops working, members stay.
+  assert.equal((await call(`/v1/groups/${gid}/secret`, { method: "POST", key: B })).status, 403);
+  assert.equal((await call(`/v1/groups/${gid}/secret`, { method: "POST", key: C })).status, 403);
+  const n = await call(`/v1/groups/${gid}/secret`, { method: "POST", key: A });
+  assert.equal(n.status, 200);
+  assert.match(n.body.secret, /^[A-Za-z0-9_-]{32}$/);
+  assert.notEqual(n.body.secret, secret);
+  assert.equal((await join(C, secret, "Cai")).body.error, "bad_secret");
+  const gb = cleanGroup((await call("/v1/groups/" + gid, { key: B })).body);
+  assert.equal(gb.members.length, 2); // Bo is still in
+  assert.equal(gb.invite, createHash("sha256").update(n.body.secret).digest("hex").slice(0, 8));
+  secret = n.body.secret;
+  assert.equal((await join(C, secret, "Cai")).status, 200); // the new link works
+  await call(`/v1/groups/${gid}/members/me`, { method: "DELETE", key: C });
 });
 
 test("a member leaves; the owner leaving closes the group", async () => {
