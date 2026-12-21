@@ -8,7 +8,7 @@ import { SNAP_KEY, encodeSnap, decodeSnap, snapFromText, buildSnap, validateSnap
 import { syncConfigured, syncUrl, pushSnap, pullSnaps, deleteSnap, newKey, sidFor } from "./sync.js";
 import { toItem, itemId, fetchCommunity, publishFlow, unpublishFlow, reportFlow } from "./community.js";
 import { createGroup, joinGroup, getGroup, myGroups, leaveGroup, removeMember, newInvite, inviteCurrent, groupItems, shareInGroup, unshareInGroup, listMessages, postMessage, deleteMessage, showProgress, hideProgress, pushProgress, crewProgress } from "./groups.js";
-import { GID_RE, SECRET_RE, GLIMITS, MSG, parseInvite, inviteLink, cleanGroupName, cleanMemberName, cleanMsgText } from "./groupcheck.js";
+import { GID_RE, SECRET_RE, GLIMITS, MSG, parseInvite, inviteLink, cleanGroupName, cleanMemberName, cleanMsgText, mergeMine, unreadCount } from "./groupcheck.js";
 import { cleanFlow, cleanVideo } from "./flowcheck.js";
 import { FIG_IDS } from "./catalog.js";
 import { dayText, stampText, numText } from "./dates.js";
@@ -55,7 +55,8 @@ const S = {
   msgDraft: {}, // "<group>|<target>" → text being written (kept across re-renders)
   gshares: getSetting("gshares", {}), // item id → { group id: { cid, at } }: where your flows and figures are shared in groups
   gprog: getSetting("gprog", {}), // group id → true: groups where you show your progress (server/groups.js, migration 0005)
-  crew: new Map() // group id → [cleanCrew]: members who show their progress there, only while the app is open
+  crew: new Map(), // group id → [cleanCrew]: members who show their progress there, only while the app is open
+  unread: new Map() // group id → board messages from others since you last opened it (checkGroups), only while open
 };
 let t = makeT(S.lang);
 
@@ -1232,6 +1233,7 @@ async function forgetGroup(id) {
   S.groups = S.groups.filter((g) => g.id !== id);
   S.groupView.delete(id);
   S.crew.delete(id);
+  S.unread.delete(id);
   crewAt.delete(id);
   if (S.gprog[id]) { delete S.gprog[id]; setSetting("gprog", S.gprog); }
   saveGroups();
@@ -1251,6 +1253,7 @@ function groupError(e) {
 }
 
 function renderGroups() {
+  paintUnreadTab();
   const card = $("#groups-card");
   card.hidden = !syncConfigured();
   if (card.hidden) return;
@@ -1258,13 +1261,25 @@ function renderGroups() {
   card.innerHTML = `<h2>${esc(t("groups_title"))}</h2>
     <p class="hint">${esc(t("groups_intro"))}</p>
     <div class="items">${S.groups.map((g) => `<button type="button" class="item" data-act="group" data-id="${esc(g.id)}">
-      <span class="item-top"><b>${esc(g.name)}</b>${g.role === "owner" ? `<span class="hint">${esc(t("group_owner"))}</span>` : ""}</span>
+      <span class="item-top"><span><b>${esc(g.name)}</b>${S.unread.get(g.id) ? ` <span class="badge new">${esc(t("group_unread", { n: S.unread.get(g.id) }))}</span>` : ""}</span>${g.role === "owner" ? `<span class="hint">${esc(t("group_owner"))}</span>` : ""}</span>
       <span class="item-sub">${esc(t("group_members", { n: g.count }))}</span></button>`).join("")
       || `<p class="hint">${esc(t("groups_none"))}</p>`}</div>
+    ${S.groups.length ? `<label class="check"><input type="checkbox" id="groups-auto" ${getSetting("groupsAuto", false) ? "checked" : ""}><span>${esc(t("groups_auto"))}</span></label>` : ""}
     ${named ? `<button type="button" class="btn primary wide mt" data-act="group-new" ${groupBusy ? "disabled" : ""}>${esc(t("group_new"))}</button>`
       : `<p class="alert warn">${esc(t("groups_name_first"))}</p>`}
     <div class="inline mt"><input id="group-link" type="url" inputmode="url" autocomplete="off" placeholder="${esc(t("group_link_ph"))}" aria-label="${esc(t("group_link_ph"))}">
       <button type="button" class="btn small" data-act="group-paste">${esc(t("group_join_btn"))}</button></div>`;
+}
+
+// A dot on the Friends tab while a group board has new messages (screen readers get the count in the tab's name).
+function paintUnreadTab() {
+  const b = $('#tabs [data-goto="friends"]');
+  if (!b) return;
+  const n = [...S.unread.values()].reduce((a, x) => a + x, 0);
+  b.classList.toggle("unread", n > 0);
+  let sr = b.querySelector(".sr-only");
+  if (!sr) { sr = document.createElement("span"); sr.className = "sr-only"; b.append(sr); }
+  sr.textContent = n ? `, ${t("groups_unread_tab", { n })}` : "";
 }
 
 let groupBusy = false;
@@ -1286,6 +1301,13 @@ async function groupTask(fn) {
     renderGroups();
     renderSheet();
   }
+}
+
+// Your first group turns on "check my groups when the app opens" (once; it can be turned off in the Groups card).
+function groupsAutoOnce() {
+  if (getSetting("groupsAutoSet", false)) return;
+  setSetting("groupsAuto", true);
+  setSetting("groupsAutoSet", true);
 }
 
 // An invite link (opened, shared to AcroLog or pasted): join, or open the group if you are already in it.
@@ -1315,13 +1337,53 @@ async function syncGroup(id) {
   rememberGroup(id, mine.secret, g);
   const now = S.groups.find((x) => x.id === id);
   if (now) { now.old = !(await inviteCurrent(now.secret, g.invite)); saveGroups(); }
-  await storeGroupItems(id, items.filter((f) => !f.mine));
+  await keepGroupItems(id, items);
   await loadCrew(id);
-  // Your shares the server no longer has (removed by the organiser) stop showing as shared.
-  const live = new Set(items.filter((f) => f.mine).map((f) => f.id));
-  for (const it of [...S.items.values()].filter((i) => gshareOf(i.id)[id] && !live.has(gshareOf(i.id)[id].cid))) await setGshare(it, id, null);
   await loadCommunity();
   refresh();
+}
+
+// Saves what others shared in a group; your shares the server no longer has (removed by the organiser) stop showing
+// as shared.
+async function keepGroupItems(id, items) {
+  await storeGroupItems(id, items.filter((f) => !f.mine));
+  const live = new Set(items.filter((f) => f.mine).map((f) => f.id));
+  for (const it of [...S.items.values()].filter((i) => gshareOf(i.id)[id] && !live.has(gshareOf(i.id)[id].cid))) await setGshare(it, id, null);
+}
+
+// Check groups when the app opens (roadmap §1c; setting "groupsAuto", turned on the first time you create or join a
+// group, can be turned off in the Groups card). One request for the list of groups you are in: groups you were
+// removed from or that were closed are forgotten (and you are told), names and member counts are updated. Then, for
+// each group (at most 20), what is shared in it and its board, to count new messages. Read-only, at most once every
+// 10 minutes; nothing is sent but your sync key. Any error (offline, older Worker) leaves everything as it was.
+const GROUPS_TTL = 10 * 60e3;
+let groupsCheckedAt = 0, groupsChecking = false;
+async function checkGroups() {
+  if (!getSetting("groupsAuto", false) || groupsChecking || groupBusy || !syncConfigured() || !S.me?.key || !S.groups.length
+    || !navigator.onLine || Date.now() - groupsCheckedAt < GROUPS_TTL) return;
+  groupsChecking = true;
+  groupsCheckedAt = Date.now();
+  try {
+    const { groups, gone } = mergeMine(S.groups, await myGroups(S.me.key));
+    for (const g of gone) await forgetGroup(g.id);
+    if (gone.length) toast(t("groups_gone", { x: gone.map((g) => g.name).join(", ") }));
+    S.groups = S.groups.map((g) => groups.find((x) => x.id === g.id) || g).filter((g) => groups.some((x) => x.id === g.id));
+    saveGroups();
+    const seen = getSetting("msgSeen", {}) || {};
+    for (const g of S.groups.slice(0, 20)) {
+      try {
+        await keepGroupItems(g.id, await groupItems(g.id, S.me.key));
+        const n = unreadCount(await listMessages(g.id, "", S.me.key), seen[threadKey(g.id, "")]);
+        n ? S.unread.set(g.id, n) : S.unread.delete(g.id);
+      } catch {} // this group only; the next one may still answer
+    }
+    await loadCommunity();
+  } catch {} // offline or an older Worker: try again next time
+  finally {
+    groupsChecking = false;
+    refresh();
+    renderSheet();
+  }
 }
 
 // Members who show their progress in this group. A Worker without migration 0005 answers with an error: then the
@@ -1570,6 +1632,7 @@ async function loadThread(gid, target) {
     const list = await listMessages(gid, target, S.me.key);
     S.msgs.set(key, { list, seenAt: th.seenAt ?? (Number(getSetting("msgSeen", {})?.[key]) || 0) });
     markSeen(key, list);
+    if (!target && S.unread.delete(gid)) renderGroups(); // you have seen the board now
   } catch (e) {
     S.msgs.set(key, { ...th, loading: false, err: groupError(e) });
   }
@@ -2166,6 +2229,7 @@ async function onClick(e) {
         const { id: gid, secret } = await createGroup(name, member, S.me.key);
         rememberGroup(gid, secret, { name, role: "owner", members: [{ handle: "0".repeat(16), name: cleanMemberName(member), role: "owner", joined: Date.now(), me: true }] });
         S.sheet = { type: "group", id: gid };
+        groupsAutoOnce();
         toast(t("group_created"));
       });
     }
@@ -2179,6 +2243,7 @@ async function onClick(e) {
         setSetting("groupMember", name); // offered again next time you join
         await syncGroup(gid).catch(() => {}); // what is already shared in it
         S.sheet = { type: "group", id: gid };
+        groupsAutoOnce();
         toast(t("group_joined", { x: g.name }));
       });
     }
@@ -2506,6 +2571,7 @@ async function onClick(e) {
       S.gshares = {};
       S.gprog = {};
       S.crew.clear();
+      S.unread.clear();
       crewAt.clear();
       clearTimeout(groupPushTimer);
       for (const it of [...S.items.values()].filter((i) => i.pub)) await unpublishItem(it.id, false).catch(() => {});
@@ -2570,6 +2636,11 @@ async function onChange(e) {
   }
   if (el.id === "sync-on") return setSync(el.checked);
   if (el.id === "comm-auto") return setSetting("commAuto", el.checked);
+  if (el.id === "groups-auto") {
+    setSetting("groupsAuto", el.checked);
+    if (!el.checked) { S.unread.clear(); renderGroups(); }
+    return;
+  }
   if (el.id === "gprog-on" && GID_RE.test(el.dataset.id || "")) return setGroupProgress(el.dataset.id, el.checked);
   if (el.id === "friend-alias") {
     const fr = S.friends.find((f) => f.id === el.dataset.id);
@@ -2722,6 +2793,7 @@ async function init() {
   // Sync (only when turned on): catch up on open and when back online; flush pending uploads when leaving.
   // Community flows: checked when the app opens only after you asked for them once (Flows → Community).
   if (getSetting("commAuto", false)) pullCommunity();
+  checkGroups(); // only if turned on (groupsAuto)
   if (syncOn()) {
     if (getSetting("changed", "") > getSetting("lastPush", "")) pushMine();
     pullFriends();
@@ -2729,7 +2801,7 @@ async function init() {
   window.addEventListener("online", () => { if (syncOn()) { pushMine(); lastPull = 0; pullFriends(); } });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden" && pushTimer) pushMine();
-    if (document.visibilityState === "visible") pullFriends();
+    if (document.visibilityState === "visible") { pullFriends(); checkGroups(); }
   });
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();

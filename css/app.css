@@ -368,3 +368,7 @@ a { color: var(--accent); }
   min-width: 32px; min-height: 32px; margin: -6px -8px -4px 0; border-radius: 8px; }
 .msg-del:hover, .msg-del:focus-visible { background: #00000018; }
 .update-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+
+/* Groups checked on open (roadmap §1c): new board messages on a group row and a dot on the Friends tab. */
+.badge.new { background: var(--accent); color: var(--accent-ink); border-radius: 999px; font-size: .72rem; font-weight: 700; padding: 1px 8px; white-space: nowrap; }
+.tabs button.unread::after { content: ""; position: absolute; top: 6px; left: calc(50% + 8px); width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg); }
