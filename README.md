@@ -46,7 +46,9 @@ no build step, vanilla ES modules, IndexedDB on the device, no server, works off
   group* lets members see your statuses and totals (never sessions, partners or notes), updated a few seconds after each
   change, and the group lists what you could train together with each member who shows theirs. Every figure and flow
   sheet then shows **In my groups**: who in your groups (among those who show their progress) has it, as base and as
-  flyer, and in which group. Needs the sync Worker
+  flyer, and in which group. **Check my groups when the app opens** (on after your first group, can be turned off):
+  groups you were removed from or that were closed are dropped, and new board messages show as *New: n* on the group
+  and a dot on the Friends tab (read-only, at most every 10 minutes). Needs the sync Worker
   with migrations 0003, 0004 and 0005 (see [server/README.md](server/README.md)).
 - **Roadmap**: more crew progress in groups, chats panel, a tree of figures: see [docs/ROADMAP.md](docs/ROADMAP.md).
 - **Easy to use**: a short welcome on first run (language, roles, how tracking works), a **list / grid** switch on
