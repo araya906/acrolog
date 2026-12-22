@@ -2,7 +2,7 @@
 // with your sync key. Joining sends only the group id, its invite secret and the name you choose for the group.
 // Everything received goes through src/groupcheck.js and is escaped when rendered.
 import { call } from "./sync.js";
-import { GID_RE, SECRET_RE, HANDLE_RE, GLIMITS, MID_RE, MSG, cleanGroup, cleanMine, cleanGroupName, cleanMemberName, cleanGroupItem, cleanMessage, cleanMsgText, okTarget, cleanCrew, groupSnap } from "./groupcheck.js";
+import { GID_RE, SECRET_RE, HANDLE_RE, GLIMITS, MID_RE, MSG, cleanGroup, cleanMine, cleanGroupName, cleanMemberName, cleanGroupItem, cleanMessage, cleanMsgText, okTarget, msgCursor, parseBefore, cleanCrew, groupSnap } from "./groupcheck.js";
 import { cleanFlow, CID_RE } from "./flowcheck.js";
 
 const auth = (key, body) => ({
@@ -92,9 +92,26 @@ export function unshareInGroup(id, iid, key) {
 // Messages: the group board (target "") or comments on an item shared in the group (target = its id).
 // Deleted on the server 30 days after they were written. → [cleanMessage], oldest first
 export async function listMessages(id, target, key) {
+  return (await messagesPage(id, target, key)).list;
+}
+
+// One page: the newest messages, or with `before` (a message) the ones just before it. → { list, more }, oldest
+// first; `more` is true only when the server says older ones remain (an older Worker never does).
+export async function messagesPage(id, target, key, before = null) {
   if (!GID_RE.test(id) || !okTarget(target)) throw new Error("bad_id");
-  const r = await call(`/v1/groups/${id}/messages${target ? `?target=${target}` : ""}`, auth(key));
-  return (Array.isArray(r.messages) ? r.messages : []).slice(-MSG.page).map(cleanMessage).filter(Boolean);
+  const q = new URLSearchParams();
+  if (target) q.set("target", target);
+  if (before) {
+    const cur = msgCursor(before);
+    if (!parseBefore(cur)) throw new Error("bad_id");
+    q.set("before", cur);
+  }
+  const qs = q.toString();
+  const r = await call(`/v1/groups/${id}/messages${qs ? "?" + qs : ""}`, auth(key));
+  let list = (Array.isArray(r.messages) ? r.messages : []).slice(-MSG.page).map(cleanMessage).filter(Boolean);
+  // An older Worker ignores `before` and sends the newest again: keep only what is really older.
+  if (before) list = list.filter((m) => m.created < before.created || (m.created === before.created && m.id < before.id));
+  return { list, more: r.more === true && list.length > 0 };
 }
 
 export function postMessage(id, target, text, key) {

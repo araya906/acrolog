@@ -7,8 +7,8 @@ import { today, weekly, streakWeeks, totals, practice, statusOf, statusCounts, s
 import { SNAP_KEY, encodeSnap, decodeSnap, snapFromText, buildSnap, validateSnap, together, compare, sameName, crewOn } from "./social.js";
 import { syncConfigured, syncUrl, pushSnap, pullSnaps, deleteSnap, newKey, sidFor } from "./sync.js";
 import { toItem, itemId, fetchCommunity, publishFlow, unpublishFlow, reportFlow } from "./community.js";
-import { createGroup, joinGroup, getGroup, myGroups, leaveGroup, removeMember, newInvite, inviteCurrent, groupItems, shareInGroup, unshareInGroup, listMessages, postMessage, deleteMessage, showProgress, hideProgress, pushProgress, crewProgress } from "./groups.js";
-import { GID_RE, SECRET_RE, GLIMITS, MSG, parseInvite, inviteLink, cleanGroupName, cleanMemberName, cleanMsgText, mergeMine, unreadCount } from "./groupcheck.js";
+import { createGroup, joinGroup, getGroup, myGroups, leaveGroup, removeMember, newInvite, inviteCurrent, groupItems, shareInGroup, unshareInGroup, listMessages, messagesPage, postMessage, deleteMessage, showProgress, hideProgress, pushProgress, crewProgress } from "./groups.js";
+import { GID_RE, SECRET_RE, GLIMITS, MSG, parseInvite, inviteLink, cleanGroupName, cleanMemberName, cleanMsgText, mergeMine, unreadCount, mergeOlder } from "./groupcheck.js";
 import { cleanFlow, cleanVideo } from "./flowcheck.js";
 import { FIG_IDS } from "./catalog.js";
 import { dayText, stampText, numText } from "./dates.js";
@@ -1530,7 +1530,7 @@ function threadHtml(gid, target, owner, title = "") {
   return `<div class="thread" data-thread="${esc(key)}">
     <h3>${esc(title || t(board ? "board_title" : "comments_title"))}</h3>
     <p class="hint">${esc(t(board ? "board_hint" : "comments_hint"))}</p>
-    <div class="msgs-list" role="log" aria-label="${esc(title || t(board ? "board_title" : "comments_title"))}">${msgsListHtml(gid, target, owner)}</div>
+    <div class="msgs-list" tabindex="-1" role="log" aria-label="${esc(title || t(board ? "board_title" : "comments_title"))}">${msgsListHtml(gid, target, owner)}</div>
     <div class="composer">
       <textarea rows="1" maxlength="${MSG.text}" data-thread-input="${esc(key)}" enterkeyhint="send" placeholder="${esc(t(board ? "msg_ph" : "comment_ph"))}" aria-label="${esc(t(board ? "msg_ph" : "comment_ph"))}">${esc(S.msgDraft[key] || "")}</textarea>
       <button type="button" class="send" data-act="msg-send" data-g="${esc(gid)}" data-t="${esc(target)}" aria-label="${esc(t("msg_send"))}" title="${esc(t("msg_send"))}">${SEND_ICO}</button>
@@ -1555,7 +1555,8 @@ function msgsListHtml(gid, target, owner) {
   if (!th || (th.loading && !th.list)) return `<p class="hint">${esc(t("group_loading"))}</p>`;
   if (th.err && !th.list) return `<p class="alert err">${esc(th.err)}</p>`;
   if (!th.list.length) return `<p class="hint chat-empty">${esc(t(target ? "comments_none" : "msg_none"))}</p>`;
-  let html = "", lastDay = "", lastWho = null, unreadDone = !th.seenAt;
+  let html = th.more ? `<li class="chat-older"><button type="button" class="btn small ghost" data-act="msg-older" data-g="${esc(gid)}" data-t="${esc(target)}" ${th.older ? "disabled aria-busy=\"true\"" : ""}>${esc(t(th.older ? "group_loading" : "msg_older"))}</button></li>` : "";
+  let lastDay = "", lastWho = null, unreadDone = !th.seenAt;
   for (const m of th.list) {
     if (!unreadDone && !m.mine && m.created > th.seenAt) {
       html += `<li class="chat-new" role="separator"><span>${esc(t("msg_new"))}</span></li>`;
@@ -1604,12 +1605,18 @@ function scrollThreads() {
   });
 }
 
-// Only the list is redrawn, so what you are typing stays put.
-function paintThread(gid, target) {
+// Only the list is redrawn, so what you are typing stays put. `keep`: stay where you are (older messages were added
+// above, or one was deleted) instead of jumping to the newest.
+function paintThread(gid, target, keep = false) {
   const key = threadKey(gid, target);
   const owner = S.groups.find((g) => g.id === gid)?.role === "owner";
-  for (const el of $$("[data-thread]")) if (el.dataset.thread === key) el.querySelector(".msgs-list").innerHTML = msgsListHtml(gid, target, owner);
-  scrollThreads();
+  for (const el of $$("[data-thread]")) {
+    if (el.dataset.thread !== key) continue;
+    const list = el.querySelector(".msgs-list"), fromEnd = list.scrollHeight - list.scrollTop;
+    list.innerHTML = msgsListHtml(gid, target, owner);
+    if (keep) list.scrollTop = list.scrollHeight - fromEnd;
+  }
+  if (!keep) scrollThreads();
 }
 
 // Newest message time per thread, kept on this device only (setting "msgSeen"), for the "New messages" line.
@@ -1629,14 +1636,36 @@ async function loadThread(gid, target) {
   S.msgs.set(key, { ...th, loading: true });
   try {
     await ensureKey();
-    const list = await listMessages(gid, target, S.me.key);
-    S.msgs.set(key, { list, seenAt: th.seenAt ?? (Number(getSetting("msgSeen", {})?.[key]) || 0) });
+    const { list, more } = await messagesPage(gid, target, S.me.key);
+    S.msgs.set(key, { list, more, seenAt: th.seenAt ?? (Number(getSetting("msgSeen", {})?.[key]) || 0) });
     markSeen(key, list);
     if (!target && S.unread.delete(gid)) renderGroups(); // you have seen the board now
   } catch (e) {
     S.msgs.set(key, { ...th, loading: false, err: groupError(e) });
   }
   paintThread(gid, target);
+}
+
+// "Show older messages": the page before the oldest one shown, added above it (at most 1,000 kept while open).
+async function loadOlder(gid, target) {
+  const key = threadKey(gid, target);
+  const th = S.msgs.get(key);
+  if (!th?.list?.length || th.older) return;
+  S.msgs.set(key, { ...th, older: true });
+  paintThread(gid, target, true);
+  try {
+    await ensureKey();
+    const page = await messagesPage(gid, target, S.me.key, th.list[0]);
+    const list = mergeOlder(th.list, page.list);
+    S.msgs.set(key, { ...th, list, more: page.more && list.length < 1000, older: false });
+  } catch (e) {
+    S.msgs.set(key, { ...th, older: false });
+    toast(groupError(e));
+  }
+  paintThread(gid, target, true);
+  // Keyboard and screen-reader users stay in the conversation: on the button if more remain, else on the list.
+  const el = $$("[data-thread]").find((x) => x.dataset.thread === key);
+  (el?.querySelector('[data-act="msg-older"]') || el?.querySelector(".msgs-list"))?.focus({ preventScroll: true });
 }
 
 async function sendMessage(gid, target) {
@@ -2263,9 +2292,15 @@ async function onClick(e) {
       } catch (e) {
         if (e?.status !== 404) return toast(groupError(e));
       }
-      S.msgs.delete(threadKey(b.dataset.g, b.dataset.t || ""));
+      const tk = threadKey(b.dataset.g, b.dataset.t || ""), th = S.msgs.get(tk);
+      if (th?.list) { // drop it here and stay in place, so older messages you loaded stay too
+        S.msgs.set(tk, { ...th, list: th.list.filter((m) => m.id !== b.dataset.m) });
+        return paintThread(b.dataset.g, b.dataset.t || "", true);
+      }
+      S.msgs.delete(tk);
       return loadThread(b.dataset.g, b.dataset.t || "");
     }
+    case "msg-older": return loadOlder(b.dataset.g, b.dataset.t || "");
     case "gitem-remove": {
       const it = S.items.get(id);
       if (!it?.group || !confirm(t("gitem_remove_confirm", { x: nm(it) }))) return;

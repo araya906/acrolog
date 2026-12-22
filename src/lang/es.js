@@ -330,6 +330,7 @@ export default {
   msg_left: "Quedan {n} caracteres",
   msg_left_one: "Queda {n} carácter",
   msg_new: "Mensajes nuevos",
+  msg_older: "Ver mensajes anteriores",
   day_today: "Hoy",
   day_yesterday: "Ayer",
   friend_line: "{s} sólidas · {n} sesiones",
