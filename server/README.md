@@ -193,8 +193,11 @@ written**: on every messages call of that group, and for all groups once a day b
 (`[triggers] crons`, handled by `scheduled` in `worker.js`). Shared flows and figures are not touched. Leaving removes
 your messages; stopping sharing an item removes its comments; closing the group removes everything.
 
-- `GET /v1/groups/:id/messages?target=` → `{ messages: [{ id, target, text, name, mine, created }], ttl }` (last 100,
-  oldest first; `target` empty = board, or an item id = its comments).
+- `GET /v1/groups/:id/messages?target=` → `{ messages: [{ id, target, text, name, mine, created }], more, ttl }` (last 100,
+  oldest first; `target` empty = board, or an item id = its comments). `more: true` when older ones remain (added
+  2026-12-22, roadmap §4): `&before=<created>-<id>` (of the oldest message you have) lists the ones just before it, and
+  `&limit=1…100` asks for fewer per page. A bad `before` → `400 bad_before`. No migration; until this Worker is deployed
+  the app simply shows no *Show older messages* button.
 - `POST /v1/groups/:id/messages` with `{ target, text }` → `{ id, created }` (200 a day per member, one a second).
 - `DELETE /v1/groups/:id/messages/:msg` (who wrote it, or the organiser).
 

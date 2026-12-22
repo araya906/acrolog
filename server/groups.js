@@ -13,8 +13,9 @@
 //   POST   /v1/groups/:id/items   body = flow or figure (as community flows) → { id, updated }   share it in the group
 //   PUT    /v1/groups/:id/items/:item       → { id, updated }   update (who shared it only)
 //   DELETE /v1/groups/:id/items/:item       → { ok }            stop sharing (who shared it, or the group owner)
-//   GET    /v1/groups/:id/messages?target=  → { messages: [{ id, target, text, name, mine, created }], ttl }
-//          target "" = the group board, or an item id = comments on it. Last 100, oldest first.
+//   GET    /v1/groups/:id/messages?target=&before=&limit= → { messages: [{ id, target, text, name, mine, created }], more, ttl }
+//          target "" = the group board, or an item id = comments on it. Last 100, oldest first; `more` = older ones
+//          remain. &before=<created>-<id> lists the ones before that message, &limit=1…100 fewer per page.
 //   POST   /v1/groups/:id/messages { target, text } → { id, created }   (text ≤ 500 chars)
 //   DELETE /v1/groups/:id/messages/:msg     → { ok }            (who wrote it, or the group owner)
 //   PUT    /v1/groups/:id/progress  body = progress snapshot → { ok, updated }   show your progress to this group
@@ -28,7 +29,7 @@
 //
 // The invite secret is made here and returned once; only sha256(secret) is stored. Members are stored by sync id
 // (first 32 hex chars of sha256(key)), which is never returned: others see a per-group handle instead.
-import { GID_RE, HANDLE_RE, GLIMITS, cleanGroupName, cleanMemberName, SECRET_RE, fingerprint, MID_RE, MSG, cleanMsgText, okTarget, PROG, groupSnap } from "../src/groupcheck.js";
+import { GID_RE, HANDLE_RE, GLIMITS, cleanGroupName, cleanMemberName, SECRET_RE, fingerprint, MID_RE, MSG, cleanMsgText, okTarget, parseBefore, msgLimit, PROG, groupSnap } from "../src/groupcheck.js";
 import { cleanFlow, CID_RE, LIMITS } from "../src/flowcheck.js";
 import { bearer, day, readBody, spend } from "./flows.js";
 
@@ -286,12 +287,21 @@ export async function groupsRoute(req, env, url, parts, { json, sha256 }) {
     if (parts.length === 4 && m === "GET") {
       const target = url.searchParams.get("target") || "";
       if (!okTarget(target)) return json({ error: "bad_target" }, 400);
+      const rawBefore = url.searchParams.get("before") || "";
+      const before = parseBefore(rawBefore);
+      if (rawBefore && !before) return json({ error: "bad_before" }, 400);
+      const limit = msgLimit(url.searchParams.get("limit"));
+      // One more than asked for, to tell whether older ones remain.
       const { results } = await env.DB.prepare(
-        `SELECT * FROM (SELECT g.id, g.target, g.text, g.author, g.created, gm.name FROM group_messages g
+        `SELECT g.id, g.target, g.text, g.author, g.created, gm.name FROM group_messages g
            LEFT JOIN group_members gm ON gm.group_id = g.group_id AND gm.member = g.author
-           WHERE g.group_id = ? AND g.target = ? AND g.created > ? ORDER BY g.created DESC, g.id DESC LIMIT ${MSG.page})
-         ORDER BY created, id`).bind(gid, target, Date.now() - MSG.ttl).all();
-      return json({ messages: results.map((r) => ({ id: r.id, target: r.target, text: r.text, name: r.name || "?", mine: r.author === me, created: r.created })), ttl: MSG.ttl },
+           WHERE g.group_id = ? AND g.target = ? AND g.created > ?
+             AND (? = 0 OR g.created < ? OR (g.created = ? AND g.id < ?))
+           ORDER BY g.created DESC, g.id DESC LIMIT ${limit + 1}`)
+        .bind(gid, target, Date.now() - MSG.ttl, before ? 1 : 0, before?.created ?? 0, before?.created ?? 0, before?.id ?? "").all();
+      const more = results.length > limit;
+      const page = results.slice(0, limit).reverse();
+      return json({ messages: page.map((r) => ({ id: r.id, target: r.target, text: r.text, name: r.name || "?", mine: r.author === me, created: r.created })), more, ttl: MSG.ttl },
         200, noStore);
     }
     if (parts.length === 4 && m === "POST") {
