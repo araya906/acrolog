@@ -113,3 +113,25 @@ export function cleanCrew(o) {
   // Never trust a sync id or sessions that came through a group.
   return { handle: o.handle, name: cleanMemberName(o.name) || snap.name, me: o.me === true, updated, snap: { ...snap, sy: "", rc: [] } };
 }
+
+// Checking groups when the app opens (roadmap §1c). Your saved groups (id, secret, name, role, count, old) and the
+// server's list of groups you are in (cleanMine) → { groups, gone }: saved groups updated with the server's name,
+// role and member count, and the ones you are no longer in (removed by the organiser, or the group was closed).
+// A group the server lists but this phone has no invite secret for is left out (it can't show its link).
+export function mergeMine(saved, server) {
+  const live = new Map((Array.isArray(server) ? server : []).filter((g) => g && GID_RE.test(g.id || "")).map((g) => [g.id, g]));
+  const groups = [], gone = [];
+  for (const g of Array.isArray(saved) ? saved : []) {
+    if (!g || !GID_RE.test(g.id || "")) continue;
+    const s = live.get(g.id);
+    if (!s) { gone.push({ id: g.id, name: g.name }); continue; }
+    groups.push({ ...g, name: s.name || g.name, role: s.role || g.role, count: s.count || g.count });
+  }
+  return { groups, gone };
+}
+
+// Messages written by others after the newest one you saw (seenAt, ms; 0 = never opened: all of them count).
+export function unreadCount(list, seenAt) {
+  const seen = Number(seenAt) || 0;
+  return (Array.isArray(list) ? list : []).filter((m) => m && !m.mine && Number(m.created) > seen).length;
+}
