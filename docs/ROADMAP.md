@@ -81,13 +81,16 @@ inside any figure.
 
 ## 4. Chat that feels like a messaging app
 
-**Status (2026-12-22):** four steps built: bubbles with initials and day headings, a growing composer with a
-send button (Enter sends on a computer) and a characters-left note, a *New messages* line kept on the device, and now
-**older messages**: `GET …/messages` says `more` when older ones remain, and `before=<created>-<id>` (with an optional
-`limit=1…100`) pages back; the board and comments show *Show older messages* at the top, which adds the previous
-100 above without jumping (at most 1,000 kept while the sheet is open; deleting a message keeps them). Helpers
-`msgCursor`, `parseBefore`, `msgLimit`, `mergeOlder` in `src/groupcheck.js`. No migration. Still to do (next step):
-shared flow/figure cards inside the chat. The chat moves to its own panel in section 5.
+**Status (2026-12-23):** section complete. Built: bubbles with initials and day headings, a growing composer with a
+send button (Enter sends on a computer) and a characters-left note, a *New messages* line kept on the device;
+**older messages** (`GET …/messages` says `more`, `before=<created>-<id>` and `limit=1…100` page back, *Show older
+messages* adds the previous 100 above without jumping, at most 1,000 kept while open; no migration); and now
+**cards**: every figure and flow sheet has *Post in a group chat* (for built-in items, items shared in that group,
+and community ones), which posts a two-line message, the name and `<app>#see=<ref>`. The board and comments show it
+as a card (picture or icon, name, kind, level) that opens the item's sheet; when this phone doesn't have it, the card
+says so. Opening the link in a browser opens the sheet too. Older apps just show the text. `ref` is a built-in id or a
+server item id, never your own unshared item. Helpers `cardText`, `parseCard`, `parseSee`, `okRef` in
+`src/groupcheck.js`. No Worker change. The chat moves to its own panel in section 5.
 
 **Goal.** Group boards and item comments (migration 0004) work, but they read like a form. They should feel like
 WhatsApp or Instagram DMs.
