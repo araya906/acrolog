@@ -73,6 +73,29 @@ export const MSG = { text: 500, page: 100, ttl: 30 * 864e5 };
 export const cleanMsgText = (v) => cleanPara(v, MSG.text);
 export const okTarget = (t) => t === "" || CID_RE.test(t || "");
 
+// Older messages (roadmap §4): GET …/messages?before=<created>-<id>&limit=n returns the n messages just before that
+// one (n 1–100, default 100), oldest first, and `more: true` when there are still older ones.
+const BEFORE_RE = /^(\d{1,16})-(m[0-9a-f]{15})$/;
+export const msgCursor = (m) => `${m.created}-${m.id}`;
+// "<created>-<id>" → { created, id }, or null (also for "", meaning "the newest").
+export function parseBefore(v) {
+  const x = BEFORE_RE.exec(typeof v === "string" ? v : "");
+  if (!x) return null;
+  const created = Number(x[1]);
+  return okTime(created) ? { created, id: x[2] } : null;
+}
+// ?limit= → 1…MSG.page; anything else gives MSG.page.
+export const msgLimit = (v) => {
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 1 && n <= MSG.page ? n : MSG.page;
+};
+// Adds an older page to a list: no duplicates, oldest first, at most `cap` messages (the newest are kept).
+export function mergeOlder(list, older, cap = 1000) {
+  const seen = new Set(list.map((m) => m.id));
+  return [...older.filter((m) => m && !seen.has(m.id)), ...list]
+    .sort((a, b) => a.created - b.created || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).slice(-cap);
+}
+
 // One entry of GET /v1/groups/:id/messages → { id, target, text, name, mine, created }, or null.
 export function cleanMessage(o) {
   if (!o || !MID_RE.test(o.id || "") || !okTarget(o.target ?? "")) return null;

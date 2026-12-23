@@ -331,6 +331,7 @@ export default {
   msg_left: "{n} karaktere geratzen dira",
   msg_left_one: "Karaktere {n} geratzen da",
   msg_new: "Mezu berriak",
+  msg_older: "Ikusi mezu zaharragoak",
   day_today: "Gaur",
   day_yesterday: "Atzo",
   friend_line: "{s} sendo · {n} saio",

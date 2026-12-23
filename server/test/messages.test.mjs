@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
-import { cleanMessage, MSG } from "../../src/groupcheck.js";
+import { cleanMessage, MSG, msgCursor, parseBefore, msgLimit, mergeOlder } from "../../src/groupcheck.js";
 
 const BASE = process.env.BASE || "http://127.0.0.1:8787";
 if (/workers\.dev|https:/.test(BASE)) throw new Error("Run these tests against a local Worker only.");
@@ -100,4 +100,51 @@ test("cleanMessage rejects junk", () => {
   assert.equal(cleanMessage({ id: "m0123456789abcde", text: "‮ ", created: 1 }), null);
   assert.equal(cleanMessage({ id: "m0123456789abcde", text: "a", created: 9e15 }), null);
   assert.equal(cleanMessage({ id: "m0123456789abcde", target: "zz", text: "a", created: 1 }), null);
+});
+
+test("older messages: before= and limit= page back in time, `more` says when to stop", async () => {
+  const D = rnd(), E = rnd();
+  const g = (await call("/v1/groups", { method: "POST", key: D, body: { name: "Paging crew", member: "Dani" } })).body;
+  assert.equal((await call(`/v1/groups/${g.id}/members`, { method: "POST", key: E, body: { secret: g.secret, name: "Eli" } })).status, 200);
+  const post = async (key, text) => assert.equal((await call(`/v1/groups/${g.id}/messages`, { method: "POST", key, body: { text } })).status, 201);
+  await post(D, "one"); await post(E, "two"); await sleep(1100);
+  await post(D, "three"); await post(E, "four"); await sleep(1100);
+  await post(D, "five");
+  // Two more written in the same millisecond: the id breaks the tie, so none is skipped or repeated.
+  const same = Date.now() + 5000, ids = ["m" + "0".repeat(14) + "1", "m" + "0".repeat(14) + "2"];
+  execSync(`npx wrangler d1 execute acrolog --local --command "INSERT INTO group_messages (group_id, id, target, author, text, created) VALUES ('${g.id}', '${ids[0]}', '', 'x', 'six', ${same}), ('${g.id}', '${ids[1]}', '', 'x', 'seven', ${same})"`,
+    { cwd: new URL("..", import.meta.url), stdio: "ignore" });
+  const page = async (q) => (await call(`/v1/groups/${g.id}/messages?${q}`, { key: E })).body;
+  const all = await page("");
+  assert.deepEqual(all.messages.map((m) => m.text), ["one", "two", "three", "four", "five", "six", "seven"]);
+  assert.equal(all.more, false);
+  let seen = [], p = await page("limit=1"), cur;
+  assert.deepEqual(p.messages.map((m) => m.text), ["seven"]);
+  assert.equal(p.more, true);
+  while (p.messages.length) {
+    seen = [...p.messages.map((m) => m.text), ...seen];
+    cur = msgCursor(p.messages[0]);
+    if (!p.more) break;
+    p = await page(`limit=3&before=${cur}`);
+  }
+  assert.deepEqual(seen, ["one", "two", "three", "four", "five", "six", "seven"]);
+  assert.equal(p.more, false);
+  assert.deepEqual((await page(`before=${cur}`)).messages, []); // nothing before the first
+  assert.equal((await call(`/v1/groups/${g.id}/messages?before=123`, { key: E })).status, 400);
+  assert.equal((await call(`/v1/groups/${g.id}/messages?before=1-m0000000000000zz`, { key: E })).status, 400);
+  assert.equal((await page("limit=0")).messages.length, 7); // out of range → the default page
+  assert.equal((await call(`/v1/groups/${g.id}/messages?before=${cur}`, { key: rnd() })).status, 403);
+  await call(`/v1/groups/${g.id}/members/me`, { method: "DELETE", key: D });
+});
+
+test("paging helpers", () => {
+  const m = { id: "m0123456789abcde", created: 1766361600000 };
+  assert.deepEqual(parseBefore(msgCursor(m)), { created: m.created, id: m.id });
+  for (const v of ["", "1766361600000", "x-m0123456789abcde", "0-m0123456789abcde", "1-m0123456789ABCDE", null, 5]) assert.equal(parseBefore(v), null);
+  assert.equal(msgLimit("20"), 20);
+  for (const v of [null, "", "0", "101", "2.5", "-3", "abc"]) assert.equal(msgLimit(v), MSG.page);
+  const a = (id, created) => ({ id, created });
+  const merged = mergeOlder([a("m3", 3), a("m4", 4)], [a("m1", 1), a("m3", 3), a("m2", 2), null]);
+  assert.deepEqual(merged.map((x) => x.id), ["m1", "m2", "m3", "m4"]);
+  assert.deepEqual(mergeOlder([a("m3", 3)], [a("m1", 1), a("m2", 2)], 2).map((x) => x.id), ["m2", "m3"]);
 });

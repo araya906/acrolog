@@ -343,6 +343,7 @@ a { color: var(--accent); }
 .msgs-list { max-height: min(60vh, 520px); overflow-y: auto; overscroll-behavior: contain; padding: 8px 6px;
   background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); }
 .chat-empty { text-align: center; margin: 16px 0; }
+.chat-older { align-self: center; margin: 4px 0 8px; }
 .chat { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 2px; }
 .chat-day { align-self: center; margin: 10px 0 6px; }
 .chat-day span { display: inline-block; font-size: .75rem; color: var(--muted); background: var(--surface); border: 1px solid var(--line);
