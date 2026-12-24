@@ -17,6 +17,7 @@
   <header class="top">
     <img src="img/icon.svg" alt="" width="32" height="32">
     <div class="titles"><h1 data-i18n="app_title">AcroLog</h1><p data-i18n="app_sub"></p></div>
+    <button type="button" class="gear" data-goto="data" data-i18n-aria="tab_data" data-i18n-title="tab_data"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></button>
     <select id="lang" aria-label="Language / Idioma / Hizkuntza"></select>
   </header>
 
@@ -115,7 +116,15 @@
       <div class="card"><h2 data-i18n="log_partners_title"></h2><p class="hint" data-i18n="log_partners_hint"></p><div class="items" id="log-partners"></div></div>
     </section>
 
-    <!-- 6. Settings & data -->
+    <!-- 6. Chats: group boards (roadmap §5) -->
+    <section id="tab-chats" class="tab" data-tab="chats" hidden>
+      <h2 data-i18n="chats_title"></h2>
+      <p class="hint" data-i18n="chats_intro"></p>
+      <p class="hint" id="chats-status" aria-live="polite"></p>
+      <div id="chats"></div>
+    </section>
+
+    <!-- 7. Settings & data (opened from the header) -->
     <section id="tab-data" class="tab" data-tab="data" hidden>
       <button type="button" class="btn primary wide" id="install" data-act="install" hidden data-i18n="install_btn"></button>
       <div class="card">
@@ -173,7 +182,7 @@
     <button data-goto="log"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M9 15l2 2 4-4"/></svg><span data-i18n="tab_log"></span></button>
     <button data-goto="progress"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span data-i18n="tab_progress"></span></button>
     <button data-goto="friends"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M2 20c0-3.5 2.7-6 6-6s6 2.5 6 6M14 14.5c.9-.4 1.9-.5 3-.5 2.8 0 5 2 5 5"/></svg><span data-i18n="tab_friends"></span></button>
-    <button data-goto="data"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg><span data-i18n="tab_data"></span></button>
+    <button data-goto="chats"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg><span data-i18n="tab_chats"></span></button>
   </nav>
 
   <div class="modal" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden>

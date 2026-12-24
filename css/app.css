@@ -386,3 +386,23 @@ button.msg-card:hover, button.msg-card:focus-visible { border-color: var(--accen
 .msg-card-sub { font-size: .78rem; color: var(--muted); }
 .msg-card.off { flex-direction: column; align-items: flex-start; gap: 0; cursor: default; }
 @media (prefers-color-scheme: dark) { .msg-card .gen { background: hsl(var(--h) 30% 24%); color: hsl(var(--h) 60% 86%); } }
+
+/* Chats tab (roadmap §5): Settings moves to a gear in the header; each group's board is a conversation row. */
+.top .gear { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: -6px 0; border: 0; border-radius: 10px;
+  background: none; color: inherit; cursor: pointer; }
+.top .gear svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.top .gear:hover, .top .gear[aria-current=page] { background: #ffffff22; }
+.top .gear:focus-visible { outline: 2px solid var(--head-ink); outline-offset: 1px; }
+.chats { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.chats li + li { border-top: 1px solid var(--line); }
+.chat-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 10px 12px; border: 0; background: none;
+  color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.chat-row:hover { background: var(--bg); }
+.chat-row .msg-av { width: 40px; height: 40px; font-size: .85rem; }
+.chat-row-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.chat-row-top, .chat-row-sub { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
+.chat-row-top b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-row time { flex: none; font-size: .75rem; color: var(--muted); }
+.chat-row.has-new time { color: var(--accent); font-weight: 700; }
+.chat-row-last { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .88rem; color: var(--muted); }
+.chat-row.has-new .chat-row-last { color: var(--text); }
