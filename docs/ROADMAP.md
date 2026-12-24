@@ -108,6 +108,16 @@ WhatsApp or Instagram DMs.
 
 ## 5. A Chats panel
 
+**Status (2026-12-24):** step 1 of 3 built. Steps: (a) a **Chats** bottom tab with each group's board as a
+conversation, Settings moved to a gear in the header; (b) items with comments in the same list, with their own unread
+counts; (c) tidy-up: what is left of boards and comments in Friends and in item sheets points to Chats.
+Built in (a): the bottom bar's Settings slot is now **Chats** (Settings opens from the gear in the header; `#data`
+links still work). Chats lists your groups newest message first: initials, name, the last message (cards show
+*shared “name”*), its time, and the unread count, with the dot on the Chats tab instead of Friends. Opening the tab
+loads each board (read-only, up to 20 groups, at most once a minute); a row opens the board as its own sheet with a
+*Group details* button, and the group sheet now links to the chat instead of holding the board. Helpers
+`chatPreview` and `chatOrder` in `src/groupcheck.js`. No Worker change.
+
 Move group boards and item comments out of Friends into their own bottom tab, **Chats**: a list of conversations
 (each group's board, plus items with comments), newest first, with the last message, its time and an unread count
 (kept on the device: the time you last opened each chat). Unread counts are refreshed when the app opens or the tab
