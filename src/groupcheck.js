@@ -183,3 +183,21 @@ export function parseSee(hash) {
   const m = /[#&?]see=([a-z0-9-]{1,60})$/.exec(String(hash || ""));
   return m && okRef(m[1]) ? m[1] : "";
 }
+
+// Chats panel (roadmap §5). One line of a message for the list of conversations: a card shows its name (card: true),
+// anything else its text with line breaks folded into spaces, cut to `max` characters with "…".
+export function chatPreview(text, max = 80) {
+  const c = parseCard(text);
+  const s = c ? c.label : String(typeof text === "string" ? text : "").replace(/\s+/g, " ").trim();
+  const cut = Math.max(1, Math.min(200, Number(max) || 80));
+  return { card: !!c, text: s.length > cut ? s.slice(0, cut - 1).trimEnd() + "…" : s };
+}
+
+// Your groups as conversations, newest message first; groups with no message (or not loaded yet) after them, by name.
+// last: Map or object, group id → its newest message ({ created, … }).
+export function chatOrder(groups, last) {
+  const get = (id) => (last instanceof Map ? last.get(id) : last?.[id]);
+  const at = (g) => Number(get(g.id)?.created) || 0;
+  return (Array.isArray(groups) ? groups : []).filter((g) => g && GID_RE.test(g.id || ""))
+    .sort((a, b) => at(b) - at(a) || String(a.name || "").localeCompare(String(b.name || "")));
+}
