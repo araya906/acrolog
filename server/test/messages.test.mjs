@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
-import { cleanMessage, MSG, msgCursor, parseBefore, msgLimit, mergeOlder } from "../../src/groupcheck.js";
+import { cleanMessage, MSG, msgCursor, parseBefore, msgLimit, mergeOlder, cardText, parseCard, parseSee, okRef } from "../../src/groupcheck.js";
 
 const BASE = process.env.BASE || "http://127.0.0.1:8787";
 if (/workers\.dev|https:/.test(BASE)) throw new Error("Run these tests against a local Worker only.");
@@ -147,4 +147,36 @@ test("paging helpers", () => {
   const merged = mergeOlder([a("m3", 3), a("m4", 4)], [a("m1", 1), a("m3", 3), a("m2", 2), null]);
   assert.deepEqual(merged.map((x) => x.id), ["m1", "m2", "m3", "m4"]);
   assert.deepEqual(mergeOlder([a("m3", 3)], [a("m1", 1), a("m2", 2)], 2).map((x) => x.id), ["m2", "m3"]);
+});
+
+test("cards: a flow or figure posted on the board comes back intact (roadmap §4)", async () => {
+  const D = rnd(), E = rnd();
+  const g = (await call("/v1/groups", { method: "POST", key: D, body: { name: "Card crew", member: "Dani" } })).body;
+  assert.equal((await call(`/v1/groups/${g.id}/members`, { method: "POST", key: E, body: { secret: g.secret, name: "Eli" } })).status, 200);
+  const it = (await call(`/v1/groups/${g.id}/items`, { method: "POST", key: D, body: { name: "Crew flow", type: "flow", level: 2, steps: ["front-bird", "throne"] } })).body.id;
+  const base = "https://araya906.github.io/acrolog/";
+  const builtin = cardText("Throne  <b>", base, "throne"), shared = cardText("Crew flow", base, it);
+  assert.equal((await call(`/v1/groups/${g.id}/messages`, { method: "POST", key: D, body: { text: builtin } })).status, 201);
+  await sleep(1100);
+  assert.equal((await call(`/v1/groups/${g.id}/messages`, { method: "POST", key: D, body: { text: shared } })).status, 201);
+  const list = (await call(`/v1/groups/${g.id}/messages`, { key: E })).body.messages.map(cleanMessage);
+  assert.deepEqual(list.map((m) => parseCard(m.text)), [{ label: "Throne <b>", ref: "throne" }, { label: "Crew flow", ref: it }]);
+  await call(`/v1/groups/${g.id}`, { method: "DELETE", key: D });
+});
+
+test("card helpers", () => {
+  const base = "https://araya906.github.io/acrolog/";
+  assert.equal(cardText("Star", base, "star"), "Star\nhttps://araya906.github.io/acrolog/#see=star");
+  assert.equal(cardText("  ", base, "c0123456789abcde"), "?\nhttps://araya906.github.io/acrolog/#see=c0123456789abcde");
+  assert.equal(cardText("x".repeat(90), base, "star").split("\n")[0].length, 60);
+  for (const r of ["", "Star", "star--x", "-star", "a/b", "star_x", "a-b-c-d-e-f-g-h-i", "x".repeat(61), null, 5]) {
+    assert.equal(okRef(r), false, String(r));
+    assert.equal(cardText("Star", base, r), "");
+  }
+  assert.equal(parseCard("Star\nhttp://localhost:8124/#see=star").ref, "star");
+  for (const t of ["Star", "Star\nhttps://x.org/#see=Star", "Star\nhttps://x.org/#see=star extra", "Hi\nStar\nhttps://x.org/#see=star",
+    "Star\njavascript:alert(1)#see=star", "\nhttps://x.org/#see=star", "Star\nhttps://x.org/#see=star\n", null]) assert.equal(parseCard(t), null, String(t));
+  assert.equal(parseSee("#see=front-bird"), "front-bird");
+  assert.equal(parseSee("#see=c0123456789abcde"), "c0123456789abcde");
+  for (const h of ["#see=", "#see=Star", "#see=star&x=1", "#figures", "", null]) assert.equal(parseSee(h), "");
 });

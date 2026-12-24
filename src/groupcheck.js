@@ -158,3 +158,28 @@ export function unreadCount(list, seenAt) {
   const seen = Number(seenAt) || 0;
   return (Array.isArray(list) ? list : []).filter((m) => m && !m.mine && Number(m.created) > seen).length;
 }
+
+// Cards in the chat (roadmap §4): a flow or figure posted on a board is a message of exactly two lines, its name and
+// a link to it, "<name>\n<app>#see=<ref>". <ref> is a built-in id (the same on every phone) or the server id of an
+// item shared in the group or in the community. Older apps simply show the text; newer ones show a card that opens
+// the item's sheet when this phone has it. The link is never rendered as a link: only <ref> is used, to look it up.
+export const SEE_KEY = "see=";
+export const BUILTIN_RE = /^[a-z0-9]+(?:-[a-z0-9]+){0,7}$/;
+export const okRef = (r) => typeof r === "string" && r.length <= 60 && (BUILTIN_RE.test(r) || CID_RE.test(r));
+export const seeLink = (base, ref) => `${base}#${SEE_KEY}${ref}`;
+const CARD_LABEL = 60;
+// → the message text, or "" when the ref is not one.
+export function cardText(name, base, ref) {
+  const label = cleanLine(name, CARD_LABEL) || "?";
+  return okRef(ref) ? `${label}\n${seeLink(String(base).replace(/\s+/g, ""), ref)}` : "";
+}
+// A message's text (after cleanMsgText) → { label, ref } when it is a card, else null.
+export function parseCard(text) {
+  const m = /^([^\n]{1,60})\nhttps?:\/\/[^\s#]{1,200}#see=([a-z0-9-]{1,60})$/.exec(typeof text === "string" ? text : "");
+  return m && okRef(m[2]) ? { label: m[1], ref: m[2] } : null;
+}
+// "…#see=<ref>" in an opened link → ref, or "".
+export function parseSee(hash) {
+  const m = /[#&?]see=([a-z0-9-]{1,60})$/.exec(String(hash || ""));
+  return m && okRef(m[1]) ? m[1] : "";
+}

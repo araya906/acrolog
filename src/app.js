@@ -8,8 +8,8 @@ import { SNAP_KEY, encodeSnap, decodeSnap, snapFromText, buildSnap, validateSnap
 import { syncConfigured, syncUrl, pushSnap, pullSnaps, deleteSnap, newKey, sidFor } from "./sync.js";
 import { toItem, itemId, fetchCommunity, publishFlow, unpublishFlow, reportFlow } from "./community.js";
 import { createGroup, joinGroup, getGroup, myGroups, leaveGroup, removeMember, newInvite, inviteCurrent, groupItems, shareInGroup, unshareInGroup, listMessages, messagesPage, postMessage, deleteMessage, showProgress, hideProgress, pushProgress, crewProgress } from "./groups.js";
-import { GID_RE, SECRET_RE, GLIMITS, MSG, parseInvite, inviteLink, cleanGroupName, cleanMemberName, cleanMsgText, mergeMine, unreadCount, mergeOlder } from "./groupcheck.js";
-import { cleanFlow, cleanVideo } from "./flowcheck.js";
+import { GID_RE, SECRET_RE, GLIMITS, MSG, parseInvite, inviteLink, cleanGroupName, cleanMemberName, cleanMsgText, mergeMine, unreadCount, mergeOlder, cardText, parseCard, parseSee } from "./groupcheck.js";
+import { cleanFlow, cleanVideo, CID_RE } from "./flowcheck.js";
 import { FIG_IDS } from "./catalog.js";
 import { dayText, stampText, numText } from "./dates.js";
 
@@ -766,6 +766,7 @@ function itemSheet(it) {
     ${usedIn.length ? `<h3>${esc(t("used_in"))}</h3><div class="row">${usedIn.map((fl) =>
       `<button type="button" class="chip" data-act="open" data-id="${esc(fl.id)}">${esc(nm(fl))}</button>`).join("")}</div>` : ""}
     ${communityBox(it)}
+    ${chatCardBox(it)}
     ${external(it) ? "" : `<div class="row end">
       <button type="button" class="btn ghost small" data-act="edit" data-id="${esc(it.id)}">${esc(t("edit"))}</button>
       ${edited ? `<button type="button" class="btn ghost small" data-act="reset-item" data-id="${esc(it.id)}">${esc(t("reset"))}</button>` : ""}
@@ -1574,11 +1575,83 @@ function msgsListHtml(gid, target, owner) {
       ${m.mine ? "" : `<span class="msg-av" aria-hidden="true">${first ? esc(initials(m.name)) : ""}</span>`}
       <div class="bubble">
         ${first && !m.mine ? `<b class="msg-name">${esc(name)}</b>` : `<span class="sr-only">${esc(name)}: </span>`}
-        <p class="msg-text">${esc(m.text)}</p>
+        ${msgBody(m, gid)}
         <span class="msg-meta"><time datetime="${esc(new Date(m.created).toISOString())}" title="${esc(msgTime(m.created))}">${esc(msgClock(m.created))}</time>${del}</span>
       </div></li>`;
   }
   return `<ul class="chat">${html}</ul>`;
+}
+
+// Roadmap §4: a flow or figure posted on a board shows as a card (name, kind, level, picture) that opens its sheet.
+// Only the ref inside the message is used, to find the item on this phone; the link itself is never rendered.
+function msgBody(m, gid) {
+  const c = parseCard(m.text);
+  if (!c) return `<p class="msg-text">${esc(m.text)}</p>`;
+  const it = refItem(c.ref, gid);
+  if (!it) return `<div class="msg-card off"><b>${esc(c.label)}</b><span class="msg-card-sub">${esc(t(CID_RE.test(c.ref) ? "card_missing_shared" : "card_missing"))}</span></div>`;
+  const thumb = thumbOf(it.id);
+  return `<button type="button" class="msg-card" data-act="open" data-id="${esc(it.id)}">
+    ${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="gen" style="--h:${hueOf(it)}" aria-hidden="true">${GLYPH[it.kind] || ""}</span>`}
+    <span class="msg-card-txt"><b>${esc(nm(it))}</b><span class="msg-card-sub">${esc(it.kind === "fig" ? t("cat_" + it.cat) : t("ft_" + it.type))} ${dots(it.level)}</span></span>
+  </button>`;
+}
+
+// The item a card's ref points to on this phone: a built-in one (same id everywhere), or by server id: an item shared
+// in that group (by someone else, or your own copy), or a community one. gid null: any of your groups.
+function refItem(ref, gid = null) {
+  if (!CID_RE.test(ref)) return SEED_BY_ID.has(ref) ? S.items.get(ref) || null : null;
+  const vals = [...S.items.values()];
+  const inG = (x) => (gid ? x === gid : !!x);
+  return vals.find((i) => i.group && inG(i.group) && i.cid === ref)
+    || vals.find((i) => !external(i) && (i.pub === ref || Object.entries(gshareOf(i.id)).some(([g, sh]) => inG(g) && sh?.cid === ref)))
+    || vals.find((i) => i.community && i.cid === ref) || null;
+}
+
+// What other members of a group can look up for this item: "" when they can't (your own item not shared there).
+function chatRefOf(it, gid) {
+  if (!["flow", "fig"].includes(it?.kind)) return "";
+  if (it.group) return it.group === gid ? it.cid : "";
+  if (it.community) return it.cid || "";
+  if (SEED_BY_ID.has(it.id)) return it.id;
+  return gshareOf(it.id)[gid]?.cid || it.pub || "";
+}
+
+// In a flow or figure sheet: post it as a card on the board of one of your groups.
+function chatCardBox(it) {
+  if (!syncConfigured() || !S.groups.length) return "";
+  const gs = S.groups.filter((g) => chatRefOf(it, g.id));
+  if (!gs.length) return "";
+  return `<div class="sync-box"><h3>${esc(t("card_title"))}</h3><p class="hint">${esc(t("card_hint"))}</p>
+    <div class="inline">${gs.length > 1 ? `<select id="card-sel" aria-label="${esc(t("card_pick"))}">${gs.map((g) => opt(g.id, g.name, "")).join("")}</select>` : ""}
+    <button type="button" class="btn small" data-act="msg-card" data-id="${esc(it.id)}" data-g="${esc(gs[0].id)}" ${cardBusy ? "disabled" : ""}>${esc(gs.length > 1 ? t("card_send") : t("card_send_to", { g: gs[0].name }))}</button></div></div>`;
+}
+
+let cardBusy = false;
+async function sendCard(id, gid) {
+  const it = S.items.get(id), g = S.groups.find((x) => x.id === gid);
+  const ref = chatRefOf(it, gid);
+  if (!ref || !g || cardBusy) return;
+  cardBusy = true;
+  renderSheet();
+  try {
+    await ensureKey();
+    await postMessage(gid, "", cardText(nm(it), `${location.origin}${location.pathname}`, ref), S.me.key);
+    S.msgs.delete(threadKey(gid, ""));
+    toast(t("card_sent", { g: g.name }));
+  } catch (e) {
+    toast(groupError(e));
+  } finally {
+    cardBusy = false;
+    renderSheet();
+  }
+}
+
+// A card's link opened in a browser (<app>#see=<ref>): the item's sheet, when this phone has it.
+function openSee(ref) {
+  const it = refItem(ref);
+  goto(it?.kind === "flow" ? "flows" : "figures");
+  if (it) openSheet({ type: "item", id: it.id });
+  else toast(t(CID_RE.test(ref) ? "card_missing_shared" : "card_missing"));
 }
 
 const SEND_ICO = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-4 16-4-6-8-2Z"/><path d="m12 14 8-10"/></svg>`;
@@ -2300,6 +2373,7 @@ async function onClick(e) {
       S.msgs.delete(tk);
       return loadThread(b.dataset.g, b.dataset.t || "");
     }
+    case "msg-card": return sendCard(id, $("#card-sel")?.value || b.dataset.g);
     case "msg-older": return loadOlder(b.dataset.g, b.dataset.t || "");
     case "gitem-remove": {
       const it = S.items.get(id);
@@ -2775,6 +2849,8 @@ function onHash() {
     history.replaceState(null, "", location.pathname + "#friends");
     return receiveInvite(inv);
   }
+  const see = parseSee(location.hash);
+  if (see) return openSee(see);
   const code = snapFromText(location.hash);
   if (!code) return goto(location.hash.slice(1));
   receiveSnap(code); // goes to the Friends tab (and replaces the long hash)
@@ -2785,11 +2861,14 @@ async function init() {
   renderAll();
   const incoming = snapFromText(location.hash);
   const invite = parseInvite(location.hash);
+  const see = !incoming && !invite && parseSee(location.hash);
   if (invite) history.replaceState(null, "", location.pathname + "#friends");
-  goto(incoming || invite ? "friends" : location.hash.slice(1) || "figures");
+  if (see) openSee(see);
+  else goto(incoming || invite ? "friends" : location.hash.slice(1) || "figures");
   await handleShare();
   if (incoming) receiveSnap(incoming);
   else if (invite) receiveInvite(invite);
+  else if (see) setSetting("onboarded", true);
   else if (!S.sheet && !getSetting("onboarded", false) && !S.sessions.length && !S.progress.size) openSheet({ type: "welcome" });
   else setSetting("onboarded", true);
   document.addEventListener("click", onClick);
