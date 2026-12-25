@@ -8,7 +8,7 @@ import { SNAP_KEY, encodeSnap, decodeSnap, snapFromText, buildSnap, validateSnap
 import { syncConfigured, syncUrl, pushSnap, pullSnaps, deleteSnap, newKey, sidFor } from "./sync.js";
 import { toItem, itemId, fetchCommunity, publishFlow, unpublishFlow, reportFlow } from "./community.js";
 import { createGroup, joinGroup, getGroup, myGroups, leaveGroup, removeMember, newInvite, inviteCurrent, groupItems, shareInGroup, unshareInGroup, listMessages, messagesPage, postMessage, deleteMessage, showProgress, hideProgress, pushProgress, crewProgress } from "./groups.js";
-import { GID_RE, SECRET_RE, GLIMITS, MSG, parseInvite, inviteLink, cleanGroupName, cleanMemberName, cleanMsgText, mergeMine, unreadCount, mergeOlder, cardText, parseCard, parseSee } from "./groupcheck.js";
+import { GID_RE, SECRET_RE, GLIMITS, MSG, parseInvite, inviteLink, cleanGroupName, cleanMemberName, cleanMsgText, mergeMine, unreadCount, mergeOlder, cardText, parseCard, parseSee, chatPreview, chatOrder } from "./groupcheck.js";
 import { cleanFlow, cleanVideo, CID_RE } from "./flowcheck.js";
 import { FIG_IDS } from "./catalog.js";
 import { dayText, stampText, numText } from "./dates.js";
@@ -16,7 +16,7 @@ import { dayText, stampText, numText } from "./dates.js";
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const TABS = ["figures", "flows", "log", "progress", "friends", "data"];
+const TABS = ["figures", "flows", "log", "progress", "friends", "chats", "data"];
 const LIB_PAGE = 40;
 const SEED_BY_ID = new Map(SEED.map((i) => [i.id, i]));
 
@@ -56,7 +56,8 @@ const S = {
   gshares: getSetting("gshares", {}), // item id → { group id: { cid, at } }: where your flows and figures are shared in groups
   gprog: getSetting("gprog", {}), // group id → true: groups where you show your progress (server/groups.js, migration 0005)
   crew: new Map(), // group id → [cleanCrew]: members who show their progress there, only while the app is open
-  unread: new Map() // group id → board messages from others since you last opened it (checkGroups), only while open
+  unread: new Map(), // group id → board messages from others since you last opened it (checkGroups), only while open
+  lastMsg: new Map() // group id → newest board message (Chats tab, roadmap §5), only while open
 };
 let t = makeT(S.lang);
 
@@ -198,6 +199,7 @@ function applyStatic() {
   $$("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
   $$("[data-i18n-ph]").forEach((el) => { el.placeholder = t(el.dataset.i18nPh); });
   $$("[data-i18n-aria]").forEach((el) => { el.setAttribute("aria-label", t(el.dataset.i18nAria)); });
+  $$("[data-i18n-title]").forEach((el) => { el.title = t(el.dataset.i18nTitle); });
   $$("[data-i18n-list]").forEach((el) => { el.innerHTML = t.list(el.dataset.i18nList).map((x) => `<li>${esc(x)}</li>`).join(""); });
   $("#lang").innerHTML = langOpts(S.lang);
   const rv = S.roles.length === 2 ? "both" : S.roles[0];
@@ -218,17 +220,19 @@ function refresh() {
   renderLog();
   renderProgress();
   renderFriends();
+  renderChats();
   renderData();
 }
 
 function goto(tab) {
   if (!TABS.includes(tab)) tab = "figures";
   $$(".tab").forEach((s) => { s.hidden = s.dataset.tab !== tab; });
-  $$("#tabs button").forEach((b) => b.setAttribute("aria-current", b.dataset.goto === tab ? "page" : "false"));
+  $$("#tabs button, .top .gear").forEach((b) => b.setAttribute("aria-current", b.dataset.goto === tab ? "page" : "false"));
   if (location.hash !== "#" + tab) history.replaceState(null, "", "#" + tab);
   window.scrollTo(0, 0);
   $("#fab").hidden = !["figures", "flows", "progress"].includes(tab);
   if (tab === "friends") pullFriends();
+  if (tab === "chats") loadChats();
 }
 
 // ---------- lists ----------
@@ -661,7 +665,7 @@ const setBackgroundInert = (on) => $$("body > header, body > main, #fab, #tabs")
 
 function openSheet(state) {
   if ($("#sheet").hidden) sheetOpener = document.activeElement;
-  if (state.type === "item" || state.type === "group") S.msgs.clear(); // board and comments: fresh on each open
+  if (["item", "group", "chat"].includes(state.type)) S.msgs.clear(); // board and comments: fresh on each open
   S.sheet = state;
   renderSheet();
   if (state.type === "item") loadCrews();
@@ -713,6 +717,10 @@ function renderSheet() {
     $("#sheet-body").innerHTML = sharedSheet(r);
   } else if (type === "group") {
     const html = groupSheet(S.sheet.id);
+    if (!html) return closeSheet();
+    $("#sheet-body").innerHTML = html;
+  } else if (type === "chat") {
+    const html = chatSheet(S.sheet.id);
     if (!html) return closeSheet();
     $("#sheet-body").innerHTML = html;
   } else if (type === "group-new") {
@@ -1272,9 +1280,9 @@ function renderGroups() {
       <button type="button" class="btn small" data-act="group-paste">${esc(t("group_join_btn"))}</button></div>`;
 }
 
-// A dot on the Friends tab while a group board has new messages (screen readers get the count in the tab's name).
+// A dot on the Chats tab while a group board has new messages (screen readers get the count in the tab's name).
 function paintUnreadTab() {
-  const b = $('#tabs [data-goto="friends"]');
+  const b = $('#tabs [data-goto="chats"]');
   if (!b) return;
   const n = [...S.unread.values()].reduce((a, x) => a + x, 0);
   b.classList.toggle("unread", n > 0);
@@ -1374,7 +1382,9 @@ async function checkGroups() {
     for (const g of S.groups.slice(0, 20)) {
       try {
         await keepGroupItems(g.id, await groupItems(g.id, S.me.key));
-        const n = unreadCount(await listMessages(g.id, "", S.me.key), seen[threadKey(g.id, "")]);
+        const list = await listMessages(g.id, "", S.me.key);
+        keepLast(g.id, list);
+        const n = unreadCount(list, seen[threadKey(g.id, "")]);
         n ? S.unread.set(g.id, n) : S.unread.delete(g.id);
       } catch {} // this group only; the next one may still answer
     }
@@ -1712,7 +1722,12 @@ async function loadThread(gid, target) {
     const { list, more } = await messagesPage(gid, target, S.me.key);
     S.msgs.set(key, { list, more, seenAt: th.seenAt ?? (Number(getSetting("msgSeen", {})?.[key]) || 0) });
     markSeen(key, list);
-    if (!target && S.unread.delete(gid)) renderGroups(); // you have seen the board now
+    if (!target) {
+      keepLast(gid, list);
+      S.unread.delete(gid); // you have seen the board now
+      renderGroups();
+      renderChats();
+    }
   } catch (e) {
     S.msgs.set(key, { ...th, loading: false, err: groupError(e) });
   }
@@ -1758,6 +1773,90 @@ async function sendMessage(gid, target) {
   await loadThread(gid, target);
 }
 
+// ---------- Chats tab (roadmap §5, step 1): each group's board as a conversation ----------
+// Newest board message per group, from loading a board, checking groups on open, or opening this tab.
+// null = loaded and empty; missing = not loaded yet.
+function keepLast(gid, list) {
+  const m = Array.isArray(list) && list.length ? list[list.length - 1] : null;
+  const cur = S.lastMsg.get(gid);
+  if (!m) S.lastMsg.set(gid, null);
+  else if (!cur || m.created >= cur.created) S.lastMsg.set(gid, m);
+}
+
+// Opening the tab loads each group's board (at most 20 groups, once a minute); read-only, like checking on open.
+const CHATS_TTL = 60e3;
+let chatsAt = 0, chatsBusy = false, chatsErr = false;
+async function loadChats(force = false) {
+  if (chatsBusy || !syncConfigured() || !S.groups.length || !navigator.onLine || (!force && Date.now() - chatsAt < CHATS_TTL)) return;
+  chatsBusy = true;
+  chatsErr = false;
+  chatsAt = Date.now();
+  renderChats();
+  try {
+    await ensureKey();
+    const seen = getSetting("msgSeen", {}) || {};
+    const some = S.groups.slice(0, 20);
+    let fails = 0;
+    for (const g of some) {
+      try {
+        const list = await listMessages(g.id, "", S.me.key);
+        keepLast(g.id, list);
+        const n = unreadCount(list, seen[threadKey(g.id, "")]);
+        n ? S.unread.set(g.id, n) : S.unread.delete(g.id);
+      } catch { fails++; } // this group only (removed from it: checking groups on open drops it)
+    }
+    chatsErr = fails > 0 && fails === some.length;
+  } catch { chatsErr = true; }
+  finally {
+    chatsBusy = false;
+    renderGroups();
+    renderChats();
+  }
+}
+
+// When a message was written: the time today, "Yesterday", or the day.
+const chatWhen = (ms) => { const d = msgDay(ms); return d === t("day_today") ? msgClock(ms) : d; };
+
+function renderChats() {
+  const box = $("#chats");
+  if (!box) return;
+  paintUnreadTab();
+  const status = $("#chats-status");
+  if (!syncConfigured()) {
+    status.textContent = "";
+    box.innerHTML = `<p class="alert warn">${esc(t("chats_unavailable"))}</p>`;
+    return;
+  }
+  if (!S.groups.length) {
+    status.textContent = "";
+    box.innerHTML = `<div class="empty"><p>${esc(t("chats_none"))}</p>
+      <button type="button" class="btn primary" data-act="goto-groups">${esc(t("gshare_to_groups"))}</button></div>`;
+    return;
+  }
+  status.textContent = chatsBusy ? t("group_loading") : chatsErr ? t("chats_err") : "";
+  box.innerHTML = `<ul class="chats">${chatOrder(S.groups, S.lastMsg).map((g) => {
+    const m = S.lastMsg.get(g.id), n = S.unread.get(g.id) || 0;
+    const pv = m ? chatPreview(m.text) : null;
+    const line = m === undefined ? t(chatsBusy ? "group_loading" : "chat_not_loaded") : !m ? t("msg_none")
+      : `${m.mine ? t("chat_you") : m.name}: ${pv.card ? t("chat_card", { x: pv.text }) : pv.text}`;
+    return `<li><button type="button" class="chat-row${n ? " has-new" : ""}" data-act="chat" data-id="${esc(g.id)}">
+      <span class="msg-av" aria-hidden="true">${esc(initials(g.name))}</span>
+      <span class="chat-row-txt"><span class="chat-row-top"><b>${esc(g.name)}</b>${m ? `<time datetime="${esc(new Date(m.created).toISOString())}">${esc(chatWhen(m.created))}</time>` : ""}</span>
+        <span class="chat-row-sub"><span class="chat-row-last">${esc(line)}</span>${n ? `<span class="badge new"><span aria-hidden="true">${esc(numText(n, S.lang))}</span><span class="sr-only">${esc(t("group_unread", { n }))}</span></span>` : ""}</span></span>
+    </button></li>`;
+  }).join("")}</ul>`;
+}
+
+// A group's board on its own, as a chat; the group's details (members, invite, shared items) one tap away.
+function chatSheet(id) {
+  const local = S.groups.find((g) => g.id === id);
+  if (!local) return "";
+  return sheetTop(local.name) + `
+    <div class="list-head"><span class="hint">${esc(t("group_members", { n: S.groupView.get(id)?.members?.length || local.count }))}</span>
+      <button type="button" class="btn small ghost" data-act="group" data-id="${esc(id)}">${esc(t("chat_details"))}</button></div>
+    ${threadHtml(id, "", local.role === "owner")}`;
+}
+
 function groupSheet(id) {
   const local = S.groups.find((g) => g.id === id);
   if (!local) return "";
@@ -1778,7 +1877,8 @@ function groupSheet(id) {
     ${members}
     ${g ? crewHtml(id) : ""}
     ${g ? groupItemsHtml(id) : ""}
-    ${g ? threadHtml(id, "", owner) : ""}
+    ${g ? `<h3>${esc(t("board_title"))}</h3>
+    <button type="button" class="btn wide" data-act="chat" data-id="${esc(id)}">${esc(t("chat_open"))}${S.unread.get(id) ? ` <span class="badge new">${esc(t("group_unread", { n: S.unread.get(id) }))}</span>` : ""}</button>` : ""}
     <div class="row mt"><button type="button" class="btn small" data-act="group-refresh" data-id="${esc(id)}" ${groupBusy ? "disabled aria-busy=\"true\"" : ""}>${esc(t("group_refresh"))}</button>
       <button type="button" class="btn small danger" data-act="group-leave" data-id="${esc(id)}">${esc(t(owner ? "group_close" : "group_leave"))}</button></div>
     <p class="hint">${esc(t(owner ? "group_close_hint" : "group_leave_hint"))}</p>`;
@@ -2316,6 +2416,7 @@ async function onClick(e) {
       return openSheet(fr ? { type: "friend", id: fr.id } : { type: "partner", name: b.dataset.name });
     }
     case "group": return openGroup(id);
+    case "chat": return openSheet({ type: "chat", id });
     case "group-new": return openSheet({ type: "group-new" });
     case "group-paste": {
       const inv = parseInvite($("#group-link").value);

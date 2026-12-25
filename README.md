@@ -40,7 +40,7 @@ no build step, vanilla ES modules, IndexedDB on the device, no server, works off
   Members only, nothing public; the server stores the group name, members' chosen names and `sha256` of the invite
   secret. **Share a flow or figure only with a group**: any built-in or own one → *Share with a group* in its sheet, or tick the group in the editor when creating or editing; members see it in the
   group and can track or copy it, but only you can update it, stop sharing it or take it to the community (the server
-  refuses a community publish of someone else's group item). Each group has a **board** for messages, shown like a messaging app (bubbles, day headings, a *New messages* line since your last visit, *Show older messages* to scroll back past the last 100; *Post in a group chat* in any figure or flow sheet puts it on the board as a card that opens it), and every
+  refuses a community publish of someone else's group item). Each group has a **board** for messages, opened from the **Chats** tab (one row per group, newest message first, with its last message, time and new-message count), shown like a messaging app (bubbles, day headings, a *New messages* line since your last visit, *Show older messages* to scroll back past the last 100; *Post in a group chat* in any figure or flow sheet puts it on the board as a card that opens it), and every
   shared item has **comments**; members only, 500 characters, and **deleted automatically after 30 days** (shared
   flows and figures stay). Leaving removes what you shared and wrote. **Crew progress** (opt-in per group): *Show my progress to this
   group* lets members see your statuses and totals (never sessions, partners or notes), updated a few seconds after each
@@ -48,9 +48,10 @@ no build step, vanilla ES modules, IndexedDB on the device, no server, works off
   sheet then shows **In my groups**: who in your groups (among those who show their progress) has it, as base and as
   flyer, and in which group. **Check my groups when the app opens** (on after your first group, can be turned off):
   groups you were removed from or that were closed are dropped, and new board messages show as *New: n* on the group
-  and a dot on the Friends tab (read-only, at most every 10 minutes). Needs the sync Worker
+  and a dot on the Chats tab (read-only, at most every 10 minutes). Needs the sync Worker
   with migrations 0003, 0004 and 0005 (see [server/README.md](server/README.md)).
-- **Roadmap**: more crew progress in groups, chats panel, a tree of figures: see [docs/ROADMAP.md](docs/ROADMAP.md).
+- **Settings** open from the gear in the header (the bottom bar has Figures, Flows, Log, Progress, Friends, Chats).
+- **Roadmap**: comments in Chats, a tree of figures: see [docs/ROADMAP.md](docs/ROADMAP.md).
 - **Easy to use**: a short welcome on first run (language, roles, how tracking works), a **list / grid** switch on
   Figures and Flows (grid cards show the photo, the YouTube frame if thumbnails are on, or a generated icon; remembered per
   tab), a quick **+ Log** button, minute presets and *Same as last time* in the log, empty states that say what to do
