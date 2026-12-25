@@ -108,7 +108,7 @@ WhatsApp or Instagram DMs.
 
 ## 5. A Chats panel
 
-**Status (2026-12-24):** step 1 of 3 built. Steps: (a) a **Chats** bottom tab with each group's board as a
+**Status (2026-12-25):** steps 1 and 2 of 3 built. Steps: (a) a **Chats** bottom tab with each group's board as a
 conversation, Settings moved to a gear in the header; (b) items with comments in the same list, with their own unread
 counts; (c) tidy-up: what is left of boards and comments in Friends and in item sheets points to Chats.
 Built in (a): the bottom bar's Settings slot is now **Chats** (Settings opens from the gear in the header; `#data`
@@ -117,6 +117,14 @@ links still work). Chats lists your groups newest message first: initials, name,
 loads each board (read-only, up to 20 groups, at most once a minute); a row opens the board as its own sheet with a
 *Group details* button, and the group sheet now links to the chat instead of holding the board. Helpers
 `chatPreview` and `chatOrder` in `src/groupcheck.js`. No Worker change.
+Built in (b): every shared flow or figure with comments is its own row in Chats, mixed with the boards newest first:
+its picture icon, name, *Comments · group*, the newest comment and its own unread count (others' comments since you
+last opened that thread, kept on the device in `msgSeen`); the tab dot counts them too. A row opens the comments as a
+chat sheet with *Open it* (the item's sheet) and *Group details*. One new read-only Worker route per group,
+`GET /v1/groups/:id/threads` (at most 50 threads: newest comment, times of the newest 50 by others, count), called
+when the Chats tab loads; an older Worker just gives no item rows. Helpers `cleanThread(s)`, `threadUnread` and
+`chatEntries` in `src/groupcheck.js`, tests in `server/test/threads.test.mjs`. No migration. Next, (c): the group
+sheet and item sheets point to these chats.
 
 Move group boards and item comments out of Friends into their own bottom tab, **Chats**: a list of conversations
 (each group's board, plus items with comments), newest first, with the last message, its time and an unread count

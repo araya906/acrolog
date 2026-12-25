@@ -406,3 +406,7 @@ button.msg-card:hover, button.msg-card:focus-visible { border-color: var(--accen
 .chat-row.has-new time { color: var(--accent); font-weight: 700; }
 .chat-row-last { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .88rem; color: var(--muted); }
 .chat-row.has-new .chat-row-last { color: var(--text); }
+.chat-row-in { font-size: .75rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-row .msg-av.gen { border-radius: 10px; background: hsl(var(--h) 55% 88%); color: hsl(var(--h) 45% 32%); }
+.chat-row .msg-av.gen svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+@media (prefers-color-scheme: dark) { .chat-row .msg-av.gen { background: hsl(var(--h) 30% 24%); color: hsl(var(--h) 60% 86%); } }

@@ -7,8 +7,8 @@ import { today, weekly, streakWeeks, totals, practice, statusOf, statusCounts, s
 import { SNAP_KEY, encodeSnap, decodeSnap, snapFromText, buildSnap, validateSnap, together, compare, sameName, crewOn } from "./social.js";
 import { syncConfigured, syncUrl, pushSnap, pullSnaps, deleteSnap, newKey, sidFor } from "./sync.js";
 import { toItem, itemId, fetchCommunity, publishFlow, unpublishFlow, reportFlow } from "./community.js";
-import { createGroup, joinGroup, getGroup, myGroups, leaveGroup, removeMember, newInvite, inviteCurrent, groupItems, shareInGroup, unshareInGroup, listMessages, messagesPage, postMessage, deleteMessage, showProgress, hideProgress, pushProgress, crewProgress } from "./groups.js";
-import { GID_RE, SECRET_RE, GLIMITS, MSG, parseInvite, inviteLink, cleanGroupName, cleanMemberName, cleanMsgText, mergeMine, unreadCount, mergeOlder, cardText, parseCard, parseSee, chatPreview, chatOrder } from "./groupcheck.js";
+import { createGroup, joinGroup, getGroup, myGroups, leaveGroup, removeMember, newInvite, inviteCurrent, groupItems, shareInGroup, unshareInGroup, listMessages, listThreads, messagesPage, postMessage, deleteMessage, showProgress, hideProgress, pushProgress, crewProgress } from "./groups.js";
+import { GID_RE, SECRET_RE, GLIMITS, MSG, parseInvite, inviteLink, cleanGroupName, cleanMemberName, cleanMsgText, mergeMine, unreadCount, mergeOlder, cardText, parseCard, parseSee, chatPreview, chatOrder, chatEntries, threadUnread, THREADS } from "./groupcheck.js";
 import { cleanFlow, cleanVideo, CID_RE } from "./flowcheck.js";
 import { FIG_IDS } from "./catalog.js";
 import { dayText, stampText, numText } from "./dates.js";
@@ -57,7 +57,8 @@ const S = {
   gprog: getSetting("gprog", {}), // group id → true: groups where you show your progress (server/groups.js, migration 0005)
   crew: new Map(), // group id → [cleanCrew]: members who show their progress there, only while the app is open
   unread: new Map(), // group id → board messages from others since you last opened it (checkGroups), only while open
-  lastMsg: new Map() // group id → newest board message (Chats tab, roadmap §5), only while open
+  lastMsg: new Map(), // group id → newest board message (Chats tab, roadmap §5), only while open
+  threads: new Map() // group id → [cleanThread]: shared items with comments (Chats tab, §5b), only while open
 };
 let t = makeT(S.lang);
 
@@ -720,7 +721,7 @@ function renderSheet() {
     if (!html) return closeSheet();
     $("#sheet-body").innerHTML = html;
   } else if (type === "chat") {
-    const html = chatSheet(S.sheet.id);
+    const html = chatSheet(S.sheet.id, S.sheet.t || "");
     if (!html) return closeSheet();
     $("#sheet-body").innerHTML = html;
   } else if (type === "group-new") {
@@ -1243,6 +1244,8 @@ async function forgetGroup(id) {
   S.groupView.delete(id);
   S.crew.delete(id);
   S.unread.delete(id);
+  S.lastMsg.delete(id);
+  S.threads.delete(id);
   crewAt.delete(id);
   if (S.gprog[id]) { delete S.gprog[id]; setSetting("gprog", S.gprog); }
   saveGroups();
@@ -1280,11 +1283,19 @@ function renderGroups() {
       <button type="button" class="btn small" data-act="group-paste">${esc(t("group_join_btn"))}</button></div>`;
 }
 
-// A dot on the Chats tab while a group board has new messages (screen readers get the count in the tab's name).
+// Comments by others on shared items since you last opened each thread (Chats tab, §5b), for one group or all.
+function itemUnread(gid = null) {
+  const seen = getSetting("msgSeen", {}) || {};
+  let n = 0;
+  for (const [g, list] of S.threads) if (!gid || g === gid) for (const th of list) n += threadUnread(th, seen[threadKey(g, th.target)]);
+  return n;
+}
+
+// A dot on the Chats tab while a group board or a comment thread has new messages (screen readers get the count).
 function paintUnreadTab() {
   const b = $('#tabs [data-goto="chats"]');
   if (!b) return;
-  const n = [...S.unread.values()].reduce((a, x) => a + x, 0);
+  const n = [...S.unread.values()].reduce((a, x) => a + x, 0) + itemUnread();
   b.classList.toggle("unread", n > 0);
   let sr = b.querySelector(".sr-only");
   if (!sr) { sr = document.createElement("span"); sr.className = "sr-only"; b.append(sr); }
@@ -1726,8 +1737,8 @@ async function loadThread(gid, target) {
       keepLast(gid, list);
       S.unread.delete(gid); // you have seen the board now
       renderGroups();
-      renderChats();
-    }
+    } else keepThread(gid, target, list);
+    renderChats();
   } catch (e) {
     S.msgs.set(key, { ...th, loading: false, err: groupError(e) });
   }
@@ -1783,6 +1794,18 @@ function keepLast(gid, list) {
   else if (!cur || m.created >= cur.created) S.lastMsg.set(gid, m);
 }
 
+// A comment thread you just loaded (newest 100): its row in Chats shows that thread's newest comment now; gone
+// when it has none left.
+function keepThread(gid, target, list) {
+  const rest = (S.threads.get(gid) || []).filter((th) => th.target !== target);
+  if (list.length) {
+    const old = (S.threads.get(gid) || []).find((th) => th.target === target);
+    const others = list.filter((m) => !m.mine).map((m) => m.created).reverse().slice(0, THREADS.others);
+    rest.push({ target, last: list[list.length - 1], others, count: Math.max(list.length, old?.count || 0) });
+  }
+  S.threads.set(gid, rest.sort((a, b) => b.last.created - a.last.created));
+}
+
 // Opening the tab loads each group's board (at most 20 groups, once a minute); read-only, like checking on open.
 const CHATS_TTL = 60e3;
 let chatsAt = 0, chatsBusy = false, chatsErr = false;
@@ -1803,7 +1826,8 @@ async function loadChats(force = false) {
         keepLast(g.id, list);
         const n = unreadCount(list, seen[threadKey(g.id, "")]);
         n ? S.unread.set(g.id, n) : S.unread.delete(g.id);
-      } catch { fails++; } // this group only (removed from it: checking groups on open drops it)
+      } catch { fails++; continue; } // this group only (removed from it: checking groups on open drops it)
+      try { S.threads.set(g.id, await listThreads(g.id, S.me.key)); } catch {} // an older Worker has no threads route
     }
     chatsErr = fails > 0 && fails === some.length;
   } catch { chatsErr = true; }
@@ -1834,23 +1858,44 @@ function renderChats() {
     return;
   }
   status.textContent = chatsBusy ? t("group_loading") : chatsErr ? t("chats_err") : "";
-  box.innerHTML = `<ul class="chats">${chatOrder(S.groups, S.lastMsg).map((g) => {
+  const seen = getSetting("msgSeen", {}) || {};
+  const lineOf = (m) => { const pv = chatPreview(m.text); return `${m.mine ? t("chat_you") : m.name}: ${pv.card ? t("chat_card", { x: pv.text }) : pv.text}`; };
+  const badge = (n) => n ? `<span class="badge new"><span aria-hidden="true">${esc(numText(n, S.lang))}</span><span class="sr-only">${esc(t("group_unread", { n }))}</span></span>` : "";
+  const when = (m) => m ? `<time datetime="${esc(new Date(m.created).toISOString())}">${esc(chatWhen(m.created))}</time>` : "";
+  box.innerHTML = `<ul class="chats">${chatEntries(S.groups, S.lastMsg, S.threads).map((r) => {
+    const g = r.group;
+    if (r.kind === "item") {
+      const th = r.thread, it = refItem(th.target, g.id), n = threadUnread(th, seen[threadKey(g.id, th.target)]);
+      return `<li><button type="button" class="chat-row thread-row${n ? " has-new" : ""}" data-act="chat" data-id="${esc(g.id)}" data-t="${esc(th.target)}">
+      <span class="msg-av gen" style="--h:${it ? hueOf(it) : 200}" aria-hidden="true">${it ? GLYPH[it.kind] || "" : "?"}</span>
+      <span class="chat-row-txt"><span class="chat-row-top"><b>${esc(it ? nm(it) : t("chat_item_unknown"))}</b>${when(th.last)}</span>
+        <span class="chat-row-in">${esc(t("chat_item_in", { g: g.name }))}</span>
+        <span class="chat-row-sub"><span class="chat-row-last">${esc(lineOf(th.last))}</span>${badge(n)}</span></span>
+    </button></li>`;
+    }
     const m = S.lastMsg.get(g.id), n = S.unread.get(g.id) || 0;
-    const pv = m ? chatPreview(m.text) : null;
-    const line = m === undefined ? t(chatsBusy ? "group_loading" : "chat_not_loaded") : !m ? t("msg_none")
-      : `${m.mine ? t("chat_you") : m.name}: ${pv.card ? t("chat_card", { x: pv.text }) : pv.text}`;
+    const line = m === undefined ? t(chatsBusy ? "group_loading" : "chat_not_loaded") : !m ? t("msg_none") : lineOf(m);
     return `<li><button type="button" class="chat-row${n ? " has-new" : ""}" data-act="chat" data-id="${esc(g.id)}">
       <span class="msg-av" aria-hidden="true">${esc(initials(g.name))}</span>
-      <span class="chat-row-txt"><span class="chat-row-top"><b>${esc(g.name)}</b>${m ? `<time datetime="${esc(new Date(m.created).toISOString())}">${esc(chatWhen(m.created))}</time>` : ""}</span>
-        <span class="chat-row-sub"><span class="chat-row-last">${esc(line)}</span>${n ? `<span class="badge new"><span aria-hidden="true">${esc(numText(n, S.lang))}</span><span class="sr-only">${esc(t("group_unread", { n }))}</span></span>` : ""}</span></span>
+      <span class="chat-row-txt"><span class="chat-row-top"><b>${esc(g.name)}</b>${when(m)}</span>
+        <span class="chat-row-sub"><span class="chat-row-last">${esc(line)}</span>${badge(n)}</span></span>
     </button></li>`;
   }).join("")}</ul>`;
 }
 
 // A group's board on its own, as a chat; the group's details (members, invite, shared items) one tap away.
-function chatSheet(id) {
+// With a target (§5b): the comments on that shared item, with a button to open the item itself.
+function chatSheet(id, target = "") {
   const local = S.groups.find((g) => g.id === id);
   if (!local) return "";
+  if (target) {
+    const it = refItem(target, id);
+    return sheetTop(it ? nm(it) : t("chat_item_unknown")) + `
+    <div class="list-head"><span class="hint">${esc(t("chat_item_in", { g: local.name }))}</span>
+      <span class="row">${it ? `<button type="button" class="btn small ghost" data-act="open" data-id="${esc(it.id)}">${esc(t("chat_item_open"))}</button>` : ""}
+      <button type="button" class="btn small ghost" data-act="group" data-id="${esc(id)}">${esc(t("chat_details"))}</button></span></div>
+    ${threadHtml(id, target, local.role === "owner")}`;
+  }
   return sheetTop(local.name) + `
     <div class="list-head"><span class="hint">${esc(t("group_members", { n: S.groupView.get(id)?.members?.length || local.count }))}</span>
       <button type="button" class="btn small ghost" data-act="group" data-id="${esc(id)}">${esc(t("chat_details"))}</button></div>
@@ -2416,7 +2461,7 @@ async function onClick(e) {
       return openSheet(fr ? { type: "friend", id: fr.id } : { type: "partner", name: b.dataset.name });
     }
     case "group": return openGroup(id);
-    case "chat": return openSheet({ type: "chat", id });
+    case "chat": return openSheet({ type: "chat", id, t: CID_RE.test(b.dataset.t || "") ? b.dataset.t : "" });
     case "group-new": return openSheet({ type: "group-new" });
     case "group-paste": {
       const inv = parseInvite($("#group-link").value);
