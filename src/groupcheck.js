@@ -201,3 +201,43 @@ export function chatOrder(groups, last) {
   return (Array.isArray(groups) ? groups : []).filter((g) => g && GID_RE.test(g.id || ""))
     .sort((a, b) => at(b) - at(a) || String(a.name || "").localeCompare(String(b.name || "")));
 }
+
+// Chats panel, step (b): comment threads. GET /v1/groups/:id/threads lists the shared items of a group that have
+// comments, newest first: { threads: [{ target, last, others, count }] } where `last` is the newest comment (as in
+// messages), `others` the times of the newest comments written by others (at most THREADS.others, for unread counts
+// against the time you last opened that thread) and `count` how many comments it has.
+export const THREADS = { max: 50, others: 50 };
+// One entry → { target, last, others, count }, or null.
+export function cleanThread(o) {
+  if (!o || typeof o !== "object" || !CID_RE.test(o.target || "")) return null;
+  const last = cleanMessage(o.last);
+  if (!last || last.target !== o.target) return null;
+  const others = (Array.isArray(o.others) ? o.others : []).slice(0, THREADS.others).map(Number).filter(okTime);
+  const count = Number.isInteger(o.count) && o.count > 0 ? Math.min(o.count, 1e6) : 1;
+  return { target: o.target, last, others, count };
+}
+// The response → threads, newest first, without duplicates or junk, at most THREADS.max.
+export function cleanThreads(r) {
+  const seen = new Set(), out = [];
+  for (const x of Array.isArray(r?.threads) ? r.threads : []) {
+    const th = cleanThread(x);
+    if (th && !seen.has(th.target)) { seen.add(th.target); out.push(th); }
+  }
+  return out.sort((a, b) => b.last.created - a.last.created).slice(0, THREADS.max);
+}
+// Comments by others after the time you last saw that thread (0 = never: all of them count).
+export const threadUnread = (th, seenAt) => (th?.others || []).filter((x) => x > (Number(seenAt) || 0)).length;
+
+// The whole list of conversations: each group's board and each item thread, newest first; boards with no message
+// (or not loaded yet) after them, by group name. last: group id → newest board message; threads: group id → threads.
+// → [{ kind: "board", group } | { kind: "item", group, thread }]
+export function chatEntries(groups, last, threads) {
+  const get = (m, id) => (m instanceof Map ? m.get(id) : m?.[id]);
+  const gs = chatOrder(groups, last);
+  const rows = gs.map((g) => ({ kind: "board", group: g, at: Number(get(last, g.id)?.created) || 0 }));
+  for (const g of gs) {
+    for (const th of get(threads, g.id) || []) rows.push({ kind: "item", group: g, thread: th, at: th.last.created });
+  }
+  return rows.sort((a, b) => b.at - a.at || (a.kind === b.kind ? 0 : a.kind === "board" ? -1 : 1)
+    || String(a.group.name || "").localeCompare(String(b.group.name || ""))).map(({ at, ...r }) => r);
+}
