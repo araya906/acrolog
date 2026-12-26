@@ -2,7 +2,7 @@
 // with your sync key. Joining sends only the group id, its invite secret and the name you choose for the group.
 // Everything received goes through src/groupcheck.js and is escaped when rendered.
 import { call } from "./sync.js";
-import { GID_RE, SECRET_RE, HANDLE_RE, GLIMITS, MID_RE, MSG, cleanGroup, cleanMine, cleanGroupName, cleanMemberName, cleanGroupItem, cleanMessage, cleanMsgText, okTarget, msgCursor, parseBefore, cleanCrew, groupSnap } from "./groupcheck.js";
+import { GID_RE, SECRET_RE, HANDLE_RE, GLIMITS, MID_RE, MSG, cleanGroup, cleanMine, cleanGroupName, cleanMemberName, cleanGroupItem, cleanMessage, cleanMsgText, okTarget, msgCursor, parseBefore, cleanCrew, groupSnap, cleanThreads } from "./groupcheck.js";
 import { cleanFlow, CID_RE } from "./flowcheck.js";
 
 const auth = (key, body) => ({
@@ -112,6 +112,13 @@ export async function messagesPage(id, target, key, before = null) {
   // An older Worker ignores `before` and sends the newest again: keep only what is really older.
   if (before) list = list.filter((m) => m.created < before.created || (m.created === before.created && m.id < before.id));
   return { list, more: r.more === true && list.length > 0 };
+}
+
+// Chats panel (roadmap §5b): the shared items of a group that have comments, newest first. → [cleanThread]
+// An older Worker without the route answers 404: the caller treats any error as "no threads".
+export async function listThreads(id, key) {
+  if (!GID_RE.test(id)) throw new Error("bad_id");
+  return cleanThreads(await call(`/v1/groups/${id}/threads`, auth(key)));
 }
 
 export function postMessage(id, target, text, key) {

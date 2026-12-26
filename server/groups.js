@@ -16,6 +16,8 @@
 //   GET    /v1/groups/:id/messages?target=&before=&limit= → { messages: [{ id, target, text, name, mine, created }], more, ttl }
 //          target "" = the group board, or an item id = comments on it. Last 100, oldest first; `more` = older ones
 //          remain. &before=<created>-<id> lists the ones before that message, &limit=1…100 fewer per page.
+//   GET    /v1/groups/:id/threads          → { threads: [{ target, last, others, count }] }   shared items with comments,
+//          newest first (at most 50): the newest comment, the times of the newest 50 written by others, and how many
 //   POST   /v1/groups/:id/messages { target, text } → { id, created }   (text ≤ 500 chars)
 //   DELETE /v1/groups/:id/messages/:msg     → { ok }            (who wrote it, or the group owner)
 //   PUT    /v1/groups/:id/progress  body = progress snapshot → { ok, updated }   show your progress to this group
@@ -29,7 +31,7 @@
 //
 // The invite secret is made here and returned once; only sha256(secret) is stored. Members are stored by sync id
 // (first 32 hex chars of sha256(key)), which is never returned: others see a per-group handle instead.
-import { GID_RE, HANDLE_RE, GLIMITS, cleanGroupName, cleanMemberName, SECRET_RE, fingerprint, MID_RE, MSG, cleanMsgText, okTarget, parseBefore, msgLimit, PROG, groupSnap } from "../src/groupcheck.js";
+import { GID_RE, HANDLE_RE, GLIMITS, cleanGroupName, cleanMemberName, SECRET_RE, fingerprint, MID_RE, MSG, cleanMsgText, okTarget, parseBefore, msgLimit, PROG, groupSnap, THREADS } from "../src/groupcheck.js";
 import { cleanFlow, CID_RE, LIMITS } from "../src/flowcheck.js";
 import { bearer, day, readBody, spend } from "./flows.js";
 
@@ -279,6 +281,33 @@ export async function groupsRoute(req, env, url, parts, { json, sha256 }) {
       await dropProgress(env, gid, me);
       return json({ ok: true });
     }
+  }
+  // Comment threads (Chats panel, roadmap §5b): which shared items have comments, with the newest one each.
+  if (parts[3] === "threads" && parts.length === 4 && m === "GET") {
+    if (!mine) return json({ error: "not_member" }, 403);
+    await purgeMessages(env, gid);
+    const since = Date.now() - MSG.ttl;
+    const { results: heads } = await env.DB.prepare(
+      `SELECT target, MAX(created) AS last, COUNT(*) AS n FROM group_messages
+         WHERE group_id = ? AND target != '' AND created > ? GROUP BY target ORDER BY last DESC LIMIT ${THREADS.max}`)
+      .bind(gid, since).all();
+    if (!heads.length) return json({ threads: [] }, 200, noStore);
+    const marks = heads.map(() => "?").join(",");
+    // The newest THREADS.others comments of each of those threads (one per thread is enough for `last`).
+    const { results } = await env.DB.prepare(
+      `SELECT * FROM (SELECT g.id, g.target, g.text, g.author, g.created, gm.name,
+           ROW_NUMBER() OVER (PARTITION BY g.target ORDER BY g.created DESC, g.id DESC) AS rn
+         FROM group_messages g LEFT JOIN group_members gm ON gm.group_id = g.group_id AND gm.member = g.author
+         WHERE g.group_id = ? AND g.created > ? AND g.target IN (${marks})) WHERE rn <= ${THREADS.others} ORDER BY target, rn`)
+      .bind(gid, since, ...heads.map((h) => h.target)).all();
+    const by = new Map(heads.map((h) => [h.target, { target: h.target, last: null, others: [], count: h.n }]));
+    for (const r of results) {
+      const th = by.get(r.target);
+      if (!th) continue;
+      if (r.rn === 1) th.last = { id: r.id, target: r.target, text: r.text, name: r.name || "?", mine: r.author === me, created: r.created };
+      if (r.author !== me) th.others.push(r.created);
+    }
+    return json({ threads: [...by.values()].filter((th) => th.last) }, 200, noStore);
   }
   // Messages: the group board and comments on shared items. Members only; gone after 30 days.
   if (parts[3] === "messages") {

@@ -198,6 +198,12 @@ your messages; stopping sharing an item removes its comments; closing the group 
   2026-12-22, roadmap §4): `&before=<created>-<id>` (of the oldest message you have) lists the ones just before it, and
   `&limit=1…100` asks for fewer per page. A bad `before` → `400 bad_before`. No migration; until this Worker is deployed
   the app simply shows no *Show older messages* button.
+- `GET /v1/groups/:id/threads` → `{ threads: [{ target, last, others, count }] }` (added 2026-12-25, roadmap §5b): the
+  shared items of the group that have comments, newest first, at most 50. `last` is the newest comment (same fields as
+  in `messages`), `others` the times of the newest 50 comments written by others (the app counts the unread ones
+  against the time you last opened that thread, kept on the phone) and `count` how many comments it has. Members
+  only, read-only. No migration; until this Worker is deployed the Chats tab simply lists only the boards.
+  Test: `node --test test/threads.test.mjs`.
 - `POST /v1/groups/:id/messages` with `{ target, text }` → `{ id, created }` (200 a day per member, one a second).
 - `DELETE /v1/groups/:id/messages/:msg` (who wrote it, or the organiser).
 
