@@ -241,3 +241,11 @@ export function chatEntries(groups, last, threads) {
   return rows.sort((a, b) => b.at - a.at || (a.kind === b.kind ? 0 : a.kind === "board" ? -1 : 1)
     || String(a.group.name || "").localeCompare(String(b.group.name || ""))).map(({ at, ...r }) => r);
 }
+
+// Chats panel, step (c): what an item sheet's Comments button says. list: a group's threads (cleanThreads), or
+// undefined when they were not loaded yet. → { known, count, unread } for the thread on `target`.
+export function threadSummary(list, target, seenAt) {
+  if (!Array.isArray(list)) return { known: false, count: 0, unread: 0 };
+  const th = list.find((x) => x && x.target === target);
+  return { known: true, count: th ? Math.max(0, Number(th.count) || 0) : 0, unread: th ? threadUnread(th, seenAt) : 0 };
+}

@@ -3,7 +3,7 @@
 // node --test test/threads.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanThread, cleanThreads, threadUnread, chatEntries, THREADS } from "../../src/groupcheck.js";
+import { cleanThread, cleanThreads, threadUnread, threadSummary, chatEntries, THREADS } from "../../src/groupcheck.js";
 
 const BASE = process.env.BASE || "http://127.0.0.1:8787";
 if (/workers\.dev|https:/.test(BASE)) throw new Error("Run these tests against a local Worker only.");
@@ -53,6 +53,15 @@ test("threadUnread: others' comments after the time you last saw the thread", ()
   assert.equal(threadUnread(th, 30), 0);
   assert.equal(threadUnread(th, "junk"), 3);
   assert.equal(threadUnread(null, 0), 0);
+});
+
+test("threadSummary: what an item sheet's Comments button says (step c)", () => {
+  const list = [{ target: T1, count: 4, others: [30, 20, 10] }];
+  assert.deepEqual(threadSummary(undefined, T1, 0), { known: false, count: 0, unread: 0 });
+  assert.deepEqual(threadSummary(list, T1, 15), { known: true, count: 4, unread: 2 });
+  assert.deepEqual(threadSummary(list, T2, 0), { known: true, count: 0, unread: 0 });
+  assert.deepEqual(threadSummary([], T1, 0), { known: true, count: 0, unread: 0 });
+  assert.deepEqual(threadSummary([null, { target: T1, count: "junk" }], T1, 0), { known: true, count: 0, unread: 0 });
 });
 
 test("chatEntries: boards and item threads together, newest first", () => {
