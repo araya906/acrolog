@@ -8,7 +8,7 @@ import { SNAP_KEY, encodeSnap, decodeSnap, snapFromText, buildSnap, validateSnap
 import { syncConfigured, syncUrl, pushSnap, pullSnaps, deleteSnap, newKey, sidFor } from "./sync.js";
 import { toItem, itemId, fetchCommunity, publishFlow, unpublishFlow, reportFlow } from "./community.js";
 import { createGroup, joinGroup, getGroup, myGroups, leaveGroup, removeMember, newInvite, inviteCurrent, groupItems, shareInGroup, unshareInGroup, listMessages, listThreads, messagesPage, postMessage, deleteMessage, showProgress, hideProgress, pushProgress, crewProgress } from "./groups.js";
-import { GID_RE, SECRET_RE, GLIMITS, MSG, parseInvite, inviteLink, cleanGroupName, cleanMemberName, cleanMsgText, mergeMine, unreadCount, mergeOlder, cardText, parseCard, parseSee, chatPreview, chatOrder, chatEntries, threadUnread, THREADS } from "./groupcheck.js";
+import { GID_RE, SECRET_RE, GLIMITS, MSG, parseInvite, inviteLink, cleanGroupName, cleanMemberName, cleanMsgText, mergeMine, unreadCount, mergeOlder, cardText, parseCard, parseSee, chatPreview, chatOrder, chatEntries, threadUnread, threadSummary, THREADS } from "./groupcheck.js";
 import { cleanFlow, cleanVideo, CID_RE } from "./flowcheck.js";
 import { FIG_IDS } from "./catalog.js";
 import { dayText, stampText, numText } from "./dates.js";
@@ -1276,6 +1276,7 @@ function renderGroups() {
       <span class="item-top"><span><b>${esc(g.name)}</b>${S.unread.get(g.id) ? ` <span class="badge new">${esc(t("group_unread", { n: S.unread.get(g.id) }))}</span>` : ""}</span>${g.role === "owner" ? `<span class="hint">${esc(t("group_owner"))}</span>` : ""}</span>
       <span class="item-sub">${esc(t("group_members", { n: g.count }))}</span></button>`).join("")
       || `<p class="hint">${esc(t("groups_none"))}</p>`}</div>
+    ${S.groups.length ? `<button type="button" class="btn wide mt" data-goto="chats">${esc(t("groups_to_chats"))}${chatsNew() ? ` <span class="badge new">${esc(t("group_unread", { n: chatsNew() }))}</span>` : ""}</button>` : ""}
     ${S.groups.length ? `<label class="check"><input type="checkbox" id="groups-auto" ${getSetting("groupsAuto", false) ? "checked" : ""}><span>${esc(t("groups_auto"))}</span></label>` : ""}
     ${named ? `<button type="button" class="btn primary wide mt" data-act="group-new" ${groupBusy ? "disabled" : ""}>${esc(t("group_new"))}</button>`
       : `<p class="alert warn">${esc(t("groups_name_first"))}</p>`}
@@ -1291,11 +1292,14 @@ function itemUnread(gid = null) {
   return n;
 }
 
+// New messages in all chats: group boards and comment threads.
+const chatsNew = () => [...S.unread.values()].reduce((a, x) => a + x, 0) + itemUnread();
+
 // A dot on the Chats tab while a group board or a comment thread has new messages (screen readers get the count).
 function paintUnreadTab() {
   const b = $('#tabs [data-goto="chats"]');
   if (!b) return;
-  const n = [...S.unread.values()].reduce((a, x) => a + x, 0) + itemUnread();
+  const n = chatsNew();
   b.classList.toggle("unread", n > 0);
   let sr = b.querySelector(".sr-only");
   if (!sr) { sr = document.createElement("span"); sr.className = "sr-only"; b.append(sr); }
@@ -1522,7 +1526,7 @@ function groupShareBox(it) {
       ${stale ? `<p class="alert warn">${esc(t("comm_stale"))}</p>` : ""}
       <div class="row">${stale ? `<button type="button" class="btn small primary" data-act="gshare" data-id="${esc(it.id)}" data-g="${esc(g.id)}" ${groupBusy ? "disabled" : ""}>${esc(t("gshare_update"))}</button>` : ""}
         <button type="button" class="btn small ghost" data-act="gshare-stop" data-id="${esc(it.id)}" data-g="${esc(g.id)}">${esc(t("gshare_stop"))}</button></div>
-      ${threadHtml(g.id, sh.cid, g.role === "owner", shared.length > 1 ? t("comments_in", { g: g.name }) : "")}`; }).join("")}
+      ${commentsLink(g.id, sh.cid, shared.length > 1 ? t("comments_in", { g: g.name }) : "")}`; }).join("")}
     ${rest.length ? `<div class="inline"><select id="gshare-sel" aria-label="${esc(t("gshare_pick"))}">${rest.map((g) => opt(g.id, g.name, "")).join("")}</select>
       <button type="button" class="btn small" data-act="gshare" data-id="${esc(it.id)}" ${groupBusy ? "disabled" : ""}>${esc(t("gshare_btn"))}</button></div>` : ""}
   </div>`;
@@ -1536,7 +1540,17 @@ function groupItemBox(it) {
     <p class="hint">${esc(t("comm_check_steps"))}</p>
     <div class="row"><button type="button" class="btn small" data-act="comm-copy" data-id="${esc(it.id)}">${esc(t(it.kind === "fig" ? "comm_copy_fig" : "comm_copy"))}</button>
     ${owner ? `<button type="button" class="btn small danger" data-act="gitem-remove" data-id="${esc(it.id)}">${esc(t("gitem_remove"))}</button>` : ""}</div>
-    ${threadHtml(it.group, it.cid, owner)}</div>`;
+    ${commentsLink(it.group, it.cid)}</div>`;
+}
+
+// Roadmap §5c: comments on a shared item live in Chats; its sheet shows how many there are (once Chats has loaded
+// that group's threads) and opens them there.
+function commentsLink(gid, target, title = "") {
+  const seen = getSetting("msgSeen", {}) || {};
+  const s = threadSummary(S.threads.get(gid), target, seen[threadKey(gid, target)]);
+  const label = !s.known ? t("comments_go") : s.count ? t("comments_go_n", { n: s.count }) : t("comments_go_none");
+  return `<h3>${esc(title || t("comments_title"))}</h3>
+    <button type="button" class="btn small" data-act="chat" data-id="${esc(gid)}" data-t="${esc(target)}">${esc(label)}${s.unread ? ` <span class="badge new">${esc(t("group_unread", { n: s.unread }))}</span>` : ""}</button>`;
 }
 
 // ---------- group messages: the board (target "") and comments on shared items; gone after 30 days ----------
@@ -1736,8 +1750,8 @@ async function loadThread(gid, target) {
     if (!target) {
       keepLast(gid, list);
       S.unread.delete(gid); // you have seen the board now
-      renderGroups();
     } else keepThread(gid, target, list);
+    renderGroups(); // its "Open your group chats" count
     renderChats();
   } catch (e) {
     S.msgs.set(key, { ...th, loading: false, err: groupError(e) });
