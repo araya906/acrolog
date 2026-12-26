@@ -108,7 +108,7 @@ WhatsApp or Instagram DMs.
 
 ## 5. A Chats panel
 
-**Status (2026-12-25):** steps 1 and 2 of 3 built. Steps: (a) a **Chats** bottom tab with each group's board as a
+**Status (2026-12-26):** section complete (steps 1–3 built). Steps: (a) a **Chats** bottom tab with each group's board as a
 conversation, Settings moved to a gear in the header; (b) items with comments in the same list, with their own unread
 counts; (c) tidy-up: what is left of boards and comments in Friends and in item sheets points to Chats.
 Built in (a): the bottom bar's Settings slot is now **Chats** (Settings opens from the gear in the header; `#data`
@@ -123,8 +123,12 @@ last opened that thread, kept on the device in `msgSeen`); the tab dot counts th
 chat sheet with *Open it* (the item's sheet) and *Group details*. One new read-only Worker route per group,
 `GET /v1/groups/:id/threads` (at most 50 threads: newest comment, times of the newest 50 by others, count), called
 when the Chats tab loads; an older Worker just gives no item rows. Helpers `cleanThread(s)`, `threadUnread` and
-`chatEntries` in `src/groupcheck.js`, tests in `server/test/threads.test.mjs`. No migration. Next, (c): the group
-sheet and item sheets point to these chats.
+`chatEntries` in `src/groupcheck.js`, tests in `server/test/threads.test.mjs`. No migration.
+Built in (c): item sheets no longer hold the comments; where a flow or figure is shared in a group, its sheet shows a
+*Comments* button that opens that thread in Chats, with its count and new comments once Chats has loaded that
+group (*Write the first comment* when there are none, *Open the comments in Chats* before it has loaded). The
+Groups card in Friends has *Open your group chats* with the total of new messages. Helper `threadSummary` in
+`src/groupcheck.js`. No Worker change.
 
 Move group boards and item comments out of Friends into their own bottom tab, **Chats**: a list of conversations
 (each group's board, plus items with comments), newest first, with the last message, its time and an unread count

@@ -41,7 +41,7 @@ no build step, vanilla ES modules, IndexedDB on the device, no server, works off
   secret. **Share a flow or figure only with a group**: any built-in or own one → *Share with a group* in its sheet, or tick the group in the editor when creating or editing; members see it in the
   group and can track or copy it, but only you can update it, stop sharing it or take it to the community (the server
   refuses a community publish of someone else's group item). Each group has a **board** for messages, opened from the **Chats** tab (one row per group, newest message first, with its last message, time and new-message count), shown like a messaging app (bubbles, day headings, a *New messages* line since your last visit, *Show older messages* to scroll back past the last 100; *Post in a group chat* in any figure or flow sheet puts it on the board as a card that opens it), and every
-  shared item has **comments** (the **Chats** tab lists each board and each item with comments, newest first, with unread counts); members only, 500 characters, and **deleted automatically after 30 days** (shared
+  shared item has **comments** (the **Chats** tab lists each board and each item with comments, newest first, with unread counts; an item's sheet has a *Comments* button that opens its thread there); members only, 500 characters, and **deleted automatically after 30 days** (shared
   flows and figures stay). Leaving removes what you shared and wrote. **Crew progress** (opt-in per group): *Show my progress to this
   group* lets members see your statuses and totals (never sessions, partners or notes), updated a few seconds after each
   change, and the group lists what you could train together with each member who shows theirs. Every figure and flow
@@ -51,7 +51,7 @@ no build step, vanilla ES modules, IndexedDB on the device, no server, works off
   and a dot on the Chats tab (read-only, at most every 10 minutes). Needs the sync Worker
   with migrations 0003, 0004 and 0005 (see [server/README.md](server/README.md)).
 - **Settings** open from the gear in the header (the bottom bar has Figures, Flows, Log, Progress, Friends, Chats).
-- **Roadmap**: comments in Chats, a tree of figures: see [docs/ROADMAP.md](docs/ROADMAP.md).
+- **Roadmap**: hiding levels, one panel for figures and flows, a tree of figures: see [docs/ROADMAP.md](docs/ROADMAP.md).
 - **Easy to use**: a short welcome on first run (language, roles, how tracking works), a **list / grid** switch on
   Figures and Flows (grid cards show the photo, the YouTube frame if thumbnails are on, or a generated icon; remembered per
   tab), a quick **+ Log** button, minute presets and *Same as last time* in the log, empty states that say what to do
