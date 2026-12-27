@@ -102,3 +102,24 @@ export function igInfo(url) {
 }
 
 export const tagUrl = (tag) => `https://www.instagram.com/explore/tags/${encodeURIComponent(String(tag).replace(/^#/, "").replace(/\s+/g, ""))}/`;
+
+// Levels hidden on the Figures and Flows lists (roadmap §6), remembered on the device as { figures: [..], flows: [..] }.
+// Anything stored is untrusted: only the levels 1–4 survive, once each, in order.
+const LV = [1, 2, 3, 4];
+export function cleanHiddenLevels(v) {
+  const one = (a) => (Array.isArray(a) ? LV.filter((l) => a.some((x) => Number(x) === l)) : []);
+  return { figures: one(v?.figures), flows: one(v?.flows) };
+}
+
+// Hide a level that is shown, show it again when it is hidden.
+export const toggleLevel = (hidden, level) => {
+  const l = Number(level);
+  if (!LV.includes(l)) return hidden.slice();
+  return hidden.includes(l) ? hidden.filter((x) => x !== l) : LV.filter((x) => x === l || hidden.includes(x));
+};
+
+// Split a list into what is shown and how many items the hidden levels take away.
+export function splitByLevel(list, hidden) {
+  const shown = list.filter((it) => !hidden.includes(it.level));
+  return { shown, hiddenN: list.length - shown.length };
+}
