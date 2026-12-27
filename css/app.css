@@ -74,6 +74,8 @@ input, select, textarea { width: 100%; font: inherit; color: var(--text); backgr
 .chip { border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 999px;
   padding: 6px 12px; font: inherit; font-size: .9rem; display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
 .chip[aria-pressed=true] { border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
+.lv-chip .tick { width: 1em; text-align: center; color: var(--accent); font-weight: 700; }
+.lv-chip[aria-pressed=false] { color: var(--muted); text-decoration: line-through; }
 .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; display: inline-block; }
 .dot.s0, .st.s0 { background: var(--s0); } .dot.s1, .st.s1 { background: var(--s1); } .dot.s2, .st.s2 { background: var(--s2); }
 .dot.s3, .st.s3 { background: var(--s3); } .dot.s4, .st.s4 { background: var(--s4); }

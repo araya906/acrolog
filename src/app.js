@@ -3,7 +3,7 @@ import { SEED, CATS, FLOW_TYPES, ROLES, STATUS, LEVELS, GUIDE_BASE, ACROPEDIA_BA
 import { PHOTOS } from "./photos.js";
 import { videoInfo, platformName, shrinkImage } from "./media.js";
 import { all, put, remove, clearAll, exportAll, importAll, getSetting, setSetting } from "./store.js";
-import { today, weekly, streakWeeks, totals, practice, statusOf, statusCounts, suggestions, findUrl, igInfo, tagUrl } from "./stats.js";
+import { today, weekly, streakWeeks, totals, practice, statusOf, statusCounts, suggestions, findUrl, igInfo, tagUrl, cleanHiddenLevels, toggleLevel, splitByLevel } from "./stats.js";
 import { SNAP_KEY, encodeSnap, decodeSnap, snapFromText, buildSnap, validateSnap, together, compare, sameName, crewOn } from "./social.js";
 import { syncConfigured, syncUrl, pushSnap, pullSnaps, deleteSnap, newKey, sidFor } from "./sync.js";
 import { toItem, itemId, fetchCommunity, publishFlow, unpublishFlow, reportFlow } from "./community.js";
@@ -49,6 +49,7 @@ const S = {
   AP: null, // Acropedia library, loaded on first use
   lib: { q: "", tag: "", n: LIB_PAGE },
   view: { figures: "list", flows: "list", ...getSetting("view", {}) }, // list or grid, per tab
+  hideLv: cleanHiddenLevels(getSetting("hideLv", null)), // levels hidden per tab (roadmap §6)
   groups: cleanGroups(getSetting("groups", [])), // [{ id, secret, name, role, count }]: groups you are in (src/groups.js)
   groupView: new Map(), // id → the group as last fetched (members), only while the app is open
   msgs: new Map(), // "<group>|<target>" → { list, loading, err }: board ("" target) and comments, only while open
@@ -346,6 +347,25 @@ function renderViewToggles() {
   });
 }
 
+// Level chips (roadmap §6): pressed = shown, with a tick; tapping one hides or shows that level on this tab.
+function renderLevelChips(tab) {
+  const el = $(tab === "figures" ? "#fig-levels" : "#flow-levels");
+  el.setAttribute("role", "group");
+  el.setAttribute("aria-label", t("lv_label"));
+  el.innerHTML = LEVELS.map((l) => {
+    const on = !S.hideLv[tab].includes(l);
+    return `<button type="button" class="chip lv-chip" data-act="lv" data-tab="${tab}" data-v="${l}" aria-pressed="${on}"><span class="tick" aria-hidden="true">${on ? "✓" : ""}</span>${esc(t.list("levels")[l])}</button>`;
+  }).join("");
+}
+// The list after the level filter, or why it is empty (everything that matches sits in a hidden level).
+function levelList(tab, list) {
+  const { shown, hiddenN } = splitByLevel(list, S.hideLv[tab]);
+  const count = t("n_shown", { n: shown.length }) + (hiddenN ? " · " + t("lv_hidden", { n: hiddenN }) : "");
+  const html = shown.length ? byLevel(shown, S.view[tab])
+    : `<div class="empty"><p>${esc(t("lv_empty", { n: hiddenN }))}</p><button type="button" class="btn" data-act="lv-all" data-tab="${tab}">${esc(t("lv_all"))}</button></div>`;
+  return { html, count };
+}
+
 const noMatch = (act) => `<div class="empty"><p>${esc(t("none_match"))}</p><button type="button" class="btn" data-act="${act}">${esc(t("filters_clear"))}</button></div>`;
 
 function renderFigures() {
@@ -355,25 +375,29 @@ function renderFigures() {
   $("#fig-status").innerHTML = ["all", ...STATUS].map((v) => chip("status", v, v === "all" ? t("any_status") : statusName(v),
     String(f.status) === String(v), v === "all" ? "" : `<span class="dot s${v}"></span>`)).join("");
   renderViewToggles();
+  renderLevelChips("figures");
   renderInbox();
   if (f.cat === "community") return renderCommunity("fig");
   const q = fold(f.q.trim()).replace(/^#/, "");
   const list = sortItems(figs().filter((it) => (f.cat === "all" || it.cat === f.cat)
     && (f.status === "all" || st(it.id) === Number(f.status))
     && hits(q, nm(it), it.tag, txt(it.desc))));
-  $("#fig-list").innerHTML = list.length ? byLevel(list, S.view.figures) : noMatch("fig-clear");
-  $("#fig-count").textContent = t("n_shown", { n: list.length });
+  const lv = levelList("figures", list);
+  $("#fig-list").innerHTML = list.length ? lv.html : noMatch("fig-clear");
+  $("#fig-count").textContent = lv.count;
 }
 
 function renderFlows() {
   $("#flow-types").innerHTML = ["all", ...FLOW_TYPES, "community"].map((c) => chip("ftype", c,
     c === "all" ? t("all") : c === "community" ? t("community") : t("ft_" + c), S.flowType === c)).join("");
   renderViewToggles();
+  renderLevelChips("flows");
   if (S.flowType === "community") return renderCommunity("flow");
   const q = fold(S.flowQ.trim()).replace(/^#/, "");
   const list = sortItems(flows().filter((it) => (S.flowType === "all" || it.type === S.flowType) && flowHit(it, q)));
-  $("#flow-list").innerHTML = list.length ? byLevel(list, S.view.flows) : noMatch("flow-clear");
-  $("#flow-count").textContent = t("n_shown", { n: list.length });
+  const lv = levelList("flows", list);
+  $("#flow-list").innerHTML = list.length ? lv.html : noMatch("flow-clear");
+  $("#flow-count").textContent = lv.count;
 }
 
 // ---------- community flows and figures (optional; server/flows.js) ----------
@@ -386,7 +410,8 @@ function renderCommunity(kind) {
   const mine = communityItems(kind);
   const list = sortItems(mine.filter((it) => (fig ? hits(q, nm(it), it.tag, txt(it.desc), it.by) : flowHit(it, q))));
   const checked = getSetting("commChecked", "");
-  $(fig ? "#fig-count" : "#flow-count").textContent = list.length ? t("n_shown", { n: list.length }) : "";
+  const lv = levelList(fig ? "figures" : "flows", list);
+  $(fig ? "#fig-count" : "#flow-count").textContent = list.length ? lv.count : "";
   const head = `<div class="card">
     <h2>${esc(t(fig ? "comm_title_figs" : "comm_title"))}</h2>
     <p class="hint">${esc(t(fig ? "comm_intro_figs" : "comm_intro"))}</p>
@@ -397,7 +422,7 @@ function renderCommunity(kind) {
   </div>`;
   const empty = `<div class="empty"><p>${esc(t(checked ? (fig ? "comm_empty_figs" : "comm_empty") : "comm_empty_new"))}</p>
     <button type="button" class="btn" data-act="${fig ? "new-fig" : "new-flow"}">${esc(t(fig ? "new_fig" : "new_flow"))}</button></div>`;
-  $(fig ? "#fig-list" : "#flow-list").innerHTML = head + (list.length ? byLevel(list, S.view[fig ? "figures" : "flows"])
+  $(fig ? "#fig-list" : "#flow-list").innerHTML = head + (list.length ? lv.html
     : q && mine.length ? noMatch(fig ? "fig-clear" : "flow-clear") : empty);
 }
 
@@ -2627,6 +2652,13 @@ async function onClick(e) {
       S.view = { ...S.view, [b.dataset.tab]: b.dataset.v === "grid" ? "grid" : "list" };
       setSetting("view", S.view);
       return b.dataset.tab === "flows" ? renderFlows() : renderFigures();
+    }
+    case "lv":
+    case "lv-all": {
+      const tab = b.dataset.tab === "flows" ? "flows" : "figures";
+      S.hideLv = { ...S.hideLv, [tab]: act === "lv-all" ? [] : toggleLevel(S.hideLv[tab], b.dataset.v) };
+      setSetting("hideLv", S.hideLv);
+      return tab === "flows" ? renderFlows() : renderFigures();
     }
     case "fig-clear":
       S.fig = { q: "", cat: "all", status: "all" };
