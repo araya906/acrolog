@@ -3,7 +3,7 @@ import { SEED, CATS, FLOW_TYPES, ROLES, STATUS, LEVELS, GUIDE_BASE, ACROPEDIA_BA
 import { PHOTOS } from "./photos.js";
 import { videoInfo, platformName, shrinkImage } from "./media.js";
 import { all, put, remove, clearAll, exportAll, importAll, getSetting, setSetting } from "./store.js";
-import { today, weekly, streakWeeks, totals, practice, statusOf, statusCounts, suggestions, findUrl, igInfo, tagUrl, cleanHiddenLevels, toggleLevel, splitByLevel } from "./stats.js";
+import { today, weekly, streakWeeks, totals, practice, statusOf, statusCounts, suggestions, findUrl, igInfo, tagUrl, cleanHiddenLevels, toggleLevel, splitByLevel, levelGroups } from "./stats.js";
 import { SNAP_KEY, encodeSnap, decodeSnap, snapFromText, buildSnap, validateSnap, together, compare, sameName, crewOn } from "./social.js";
 import { syncConfigured, syncUrl, pushSnap, pullSnaps, deleteSnap, newKey, sidFor } from "./sync.js";
 import { toItem, itemId, fetchCommunity, publishFlow, unpublishFlow, reportFlow } from "./community.js";
@@ -50,6 +50,7 @@ const S = {
   lib: { q: "", tag: "", n: LIB_PAGE },
   view: { figures: "list", flows: "list", ...getSetting("view", {}) }, // list or grid, per tab
   hideLv: cleanHiddenLevels(getSetting("hideLv", null)), // levels hidden per tab (roadmap §6)
+  foldLv: cleanHiddenLevels(getSetting("foldLv", null)), // level headings folded per tab (roadmap §6b), same shape
   groups: cleanGroups(getSetting("groups", [])), // [{ id, secret, name, role, count }]: groups you are in (src/groups.js)
   groupView: new Map(), // id → the group as last fetched (members), only while the app is open
   msgs: new Map(), // "<group>|<target>" → { list, loading, err }: board ("" target) and comments, only while open
@@ -264,12 +265,14 @@ function itemCard(it) {
   </button>`;
 }
 
-function byLevel(list, view = "list") {
-  return LEVELS.map((l) => {
-    const xs = list.filter((i) => i.level === l);
-    if (!xs.length) return "";
-    const body = view === "grid" ? `<div class="grid">${xs.map(gridCard).join("")}</div>` : `<div class="items">${xs.map(itemCard).join("")}</div>`;
-    return `<h2 class="lvl-h">${esc(t.list("levels")[l])} <span class="hint">${xs.length}</span></h2>${body}`;
+// Items under level headings. With a tab ("figures" or "flows"), each heading is a button that folds or unfolds its
+// level (roadmap §6b); a folded level keeps its heading and count but not its cards.
+function byLevel(list, view = "list", tab = "") {
+  return levelGroups(list, tab ? S.foldLv[tab] : []).map(({ level: l, items: xs, folded }) => {
+    const name = esc(t.list("levels")[l]);
+    const body = folded ? "" : view === "grid" ? `<div class="grid">${xs.map(gridCard).join("")}</div>` : `<div class="items">${xs.map(itemCard).join("")}</div>`;
+    if (!tab) return `<h2 class="lvl-h">${name} <span class="hint">${xs.length}</span></h2>${body}`;
+    return `<h2 class="lvl-h"><button type="button" class="lvl-fold" data-act="lv-fold" data-tab="${tab}" data-v="${l}" aria-expanded="${!folded}" title="${esc(t(folded ? "lv_unfold" : "lv_fold"))}"><span class="caret" aria-hidden="true">▾</span>${name} <span class="hint">${xs.length}${folded ? " · " + esc(t("lv_folded")) : ""}</span></button></h2>${body}`;
   }).join("");
 }
 
@@ -361,7 +364,7 @@ function renderLevelChips(tab) {
 function levelList(tab, list) {
   const { shown, hiddenN } = splitByLevel(list, S.hideLv[tab]);
   const count = t("n_shown", { n: shown.length }) + (hiddenN ? " · " + t("lv_hidden", { n: hiddenN }) : "");
-  const html = shown.length ? byLevel(shown, S.view[tab])
+  const html = shown.length ? byLevel(shown, S.view[tab], tab)
     : `<div class="empty"><p>${esc(t("lv_empty", { n: hiddenN }))}</p><button type="button" class="btn" data-act="lv-all" data-tab="${tab}">${esc(t("lv_all"))}</button></div>`;
   return { html, count };
 }
@@ -2659,6 +2662,14 @@ async function onClick(e) {
       S.hideLv = { ...S.hideLv, [tab]: act === "lv-all" ? [] : toggleLevel(S.hideLv[tab], b.dataset.v) };
       setSetting("hideLv", S.hideLv);
       return tab === "flows" ? renderFlows() : renderFigures();
+    }
+    case "lv-fold": {
+      const tab = b.dataset.tab === "flows" ? "flows" : "figures", v = Number(b.dataset.v);
+      S.foldLv = { ...S.foldLv, [tab]: toggleLevel(S.foldLv[tab], v) };
+      setSetting("foldLv", S.foldLv);
+      tab === "flows" ? renderFlows() : renderFigures();
+      // The list was redrawn: keep keyboard and screen-reader focus on the heading that was pressed.
+      return $(`#${tab === "flows" ? "flow-list" : "fig-list"} [data-act="lv-fold"][data-v="${v}"]`)?.focus();
     }
     case "fig-clear":
       S.fig = { q: "", cat: "all", status: "all" };

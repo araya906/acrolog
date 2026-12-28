@@ -123,3 +123,10 @@ export function splitByLevel(list, hidden) {
   const shown = list.filter((it) => !hidden.includes(it.level));
   return { shown, hiddenN: list.length - shown.length };
 }
+
+// Group a list under its level headings (roadmap §6b): only levels that have items, in order, each marked folded or not.
+// Folded levels keep their count so the heading can say how many sit inside.
+export function levelGroups(list, folded = []) {
+  return LV.map((level) => ({ level, items: list.filter((it) => it.level === level), folded: folded.includes(level) }))
+    .filter((g) => g.items.length);
+}
