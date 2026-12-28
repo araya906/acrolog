@@ -139,6 +139,14 @@ header.
 
 ## 6. Hide figures and flows by level
 
+**Status (2026-12-27):** step 1 of 2 built. Steps: (a) level chips on Figures and Flows; (b) fold a level's heading.
+Built in (a): under the filters of Figures and of Flows, a row of four chips (Basic, Intermediate, Advanced, Expert),
+shown ones pressed with a tick, hidden ones struck through; tapping one hides or shows that level on that tab. Remembered
+on the device per tab (setting `hideLv`), applied to the Community lists too. The count says how many more sit in hidden
+levels; when everything that matches is hidden, the list says so and offers *Show all levels*. Helpers
+`cleanHiddenLevels`, `toggleLevel`, `splitByLevel` in `src/stats.js`, tests in `server/test/levels.test.mjs`. No Worker
+change. Next, (b): tap a level heading (*Advanced 12*) to fold it, remembered the same way.
+
 A per-level filter on the list: show or hide Basic, Intermediate, Advanced, Expert (chips with a tick, like the
 status filter), remembered on the device. Optionally fold a level's heading (tap "Advanced 12" to collapse it). An
 empty list caused by the filter says so and offers *Show all levels*.
