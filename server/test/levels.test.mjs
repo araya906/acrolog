@@ -5,10 +5,10 @@ import assert from "node:assert/strict";
 import { cleanHiddenLevels, toggleLevel, splitByLevel, levelGroups } from "../../src/stats.js";
 
 test("cleanHiddenLevels keeps levels 1-4 only, once, in order", () => {
-  assert.deepEqual(cleanHiddenLevels(null), { figures: [], flows: [] });
-  assert.deepEqual(cleanHiddenLevels("x"), { figures: [], flows: [] });
-  assert.deepEqual(cleanHiddenLevels({ figures: [4, "2", 2, 9, 0, -1, "x", null, 3.5], flows: "1,2" }), { figures: [2, 4], flows: [] });
-  assert.deepEqual(cleanHiddenLevels({ flows: [3, 1, 4, 2, 2], other: [1] }), { figures: [], flows: [1, 2, 3, 4] });
+  assert.deepEqual(cleanHiddenLevels(null), { figures: [], flows: [], library: [] });
+  assert.deepEqual(cleanHiddenLevels("x"), { figures: [], flows: [], library: [] });
+  assert.deepEqual(cleanHiddenLevels({ figures: [4, "2", 2, 9, 0, -1, "x", null, 3.5], flows: "1,2" }), { figures: [2, 4], flows: [], library: [] });
+  assert.deepEqual(cleanHiddenLevels({ flows: [3, 1, 4, 2, 2], other: [1] }), { figures: [], flows: [1, 2, 3, 4], library: [] });
 });
 
 test("toggleLevel hides and shows one level", () => {
