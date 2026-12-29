@@ -42,7 +42,6 @@ export default {
 
   all: "Denak",
   any_status: "Edozein egoera",
-  search_ph: "Bilatu figurak edo #traola",
   none_match: "Ez dago iragazki hauekin bat datorrenik.",
   n_refs: "{n} erreferentzia",
   n_practiced: "{n}× landua",
@@ -50,7 +49,6 @@ export default {
   n_sessions: "{n} saio",
   new_fig: "+ Figura berria",
   new_flow: "+ Fluxu berria",
-  flows_intro: "Trantsizioak, fluxuak, washing machine-ak eta pop-ak. Ireki bat urratsak jartzeko eta base zein flyer gisa jarraitzeko; Komunitatean besteek partekatutakoak daude.",
 
   inbox_title: "Ordenatzeko estekak ({n})",
   inbox_hint: "AcroLog-era partekatuak. Sortu fluxu berri bat batekin, edo aukeratu erakusten duen figura edo fluxua.",
@@ -419,7 +417,6 @@ export default {
   tutorial_ext: "Tutoriala ({x})",
   community: "Komunitatea",
   comm_title: "Komunitateko fluxuak",
-  comm_intro: "Beste AcroLog erabiltzaile batzuek sortu eta partekatutako fluxuak. Ireki bat bere urratsak ikusteko, eta jarri egoera bat beste edozein fluxu bezala jarraitzeko.",
   comm_get: "Deskargatu komunitatetik",
   comm_refresh: "Bilatu berritasunak",
   comm_checking: "Bilatzen…",
@@ -427,7 +424,6 @@ export default {
   comm_never: "Deskargatzeak ez du zuri buruzko ezer bidaltzen.",
   comm_auto: "Bilatu komunitateko berritasunak aplikazioa irekitzean",
   comm_unavailable: "Komunitateko fluxuek AcroLog sinkronizazio-zerbitzaria behar dute, eta aplikazioaren kopia honek ez du.",
-  comm_empty: "Oraindik ez dago komunitateko fluxurik. Izan lehena: sortu fluxu bat eta sakatu Partekatu komunitatearekin.",
   comm_empty_new: "Sakatu Deskargatu komunitatetik besteek partekatutakoa ikusteko.",
   comm_offline: "Ez dago konexiorik. Saiatu berriz linean zaudenean.",
   comm_new: "Komunitateko berritasunak: {n}",
@@ -493,7 +489,6 @@ export default {
   ob_again: "Erakutsi ongietorria berriro",
   ob_again_hint: "Sarrera laburra: hizkuntza, rolak eta jarraipena nola dabilen.",
 
-  search_flows_ph: "Bilatu fluxuak, urratsak edo #traola",
   search_log_ph: "Bilatu saioak: kidea, figura, oharrak edo data",
   search_friends_ph: "Bilatu lagunak eta kideak",
   inbox_new_flow: "+ Fluxu berria",
@@ -523,10 +518,15 @@ export default {
   my_photos_have: "Zure argazkiak hemen: {n}",
   media_bad: "Aukeratu argazki bat.",
   comm_title_figs: "Komunitateko figurak",
-  comm_intro_figs: "Beste AcroLog erabiltzaile batzuek sortu eta partekatutako figurak. Ireki bat ikusteko, eta jarri egoera bat beste edozein figura bezala jarraitzeko.",
-  comm_empty_figs: "Oraindik ez dago komunitateko figurarik. Izan lehena: sortu figura bat eta sakatu Partekatu komunitatearekin.",
   comm_copy_fig: "Kopiatu nire figuretara",
   comm_copied_fig: "Zure figuretara kopiatu da. Editatu zure erara.",
   comm_publish_confirm_fig: "“{x}” AcroLog erabiltzaile guztiekin partekatu, {by} gisa? Bere izena, deskribapena, kategoria, maila, bideo-esteka eta zure izena publikoak izango dira. Zure argazkiak eta bideoak telefonoan geratzen dira. Noiznahi desargitara dezakezu.",
-  e_share_hint_fig: "Desaktibatuta, markatzen ez baduzu. Figura (izena, deskribapena, kategoria, maila, YouTube edo Instagram esteka) eta zure izena bakarrik egiten dira publiko. Zure argazkiak eta bideoak ez dira inoiz igotzen."
+  e_share_hint_fig: "Desaktibatuta, markatzen ez baduzu. Figura (izena, deskribapena, kategoria, maila, YouTube edo Instagram esteka) eta zure izena bakarrik egiten dira publiko. Zure argazkiak eta bideoak ez dira inoiz igotzen.",
+  tab_library: "Liburutegia",
+  search_lib_ph: "Bilatu figurak, fluxuak, urratsak edo #traola",
+  kind_fig: "Figura",
+  kind_flow: "Fluxua",
+  comm_title_all: "Komunitateko figurak eta fluxuak",
+  comm_intro_all: "Beste AcroLog erabiltzaile batzuek sortu eta partekatutako figurak eta fluxuak. Ireki bat ikusteko, eta jarri egoera bat zureak bezala jarraitzeko.",
+  comm_empty_all: "Oraindik ez dago ezer komunitatetik. Izan lehena: sortu fluxu edo figura bat eta sakatu Partekatu komunitatearekin."
 };

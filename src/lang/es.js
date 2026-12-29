@@ -41,7 +41,6 @@ export default {
 
   all: "Todas",
   any_status: "Cualquier estado",
-  search_ph: "Buscar figuras o #hashtag",
   none_match: "Nada coincide con estos filtros.",
   n_refs: "{n} refs",
   n_practiced: "practicada {n}×",
@@ -49,7 +48,6 @@ export default {
   n_sessions: "{n} sesiones",
   new_fig: "+ Nueva figura",
   new_flow: "+ Nuevo flow",
-  flows_intro: "Transiciones, flows, lavadoras y pops. Abre uno para definir sus pasos y seguirlo como base y como flyer; en Comunidad están los que comparten otras personas.",
 
   inbox_title: "Enlaces por ordenar ({n})",
   inbox_hint: "Compartidos con AcroLog. Crea un flow nuevo con uno, o elige la figura o el flow que muestra.",
@@ -418,7 +416,6 @@ export default {
   tutorial_ext: "Tutorial ({x})",
   community: "Comunidad",
   comm_title: "Flows de la comunidad",
-  comm_intro: "Flows que otras personas crearon y compartieron en AcroLog. Abre uno para ver sus pasos y ponle un estado para seguirlo como cualquier otro flow.",
   comm_get: "Descargar de la comunidad",
   comm_refresh: "Buscar novedades",
   comm_checking: "Buscando…",
@@ -426,7 +423,6 @@ export default {
   comm_never: "Descargarlos no envía nada sobre ti.",
   comm_auto: "Buscar novedades de la comunidad al abrir la app",
   comm_unavailable: "Los flows de la comunidad necesitan el servidor de sincronización de AcroLog, que esta copia de la app no tiene.",
-  comm_empty: "Aún no hay flows de la comunidad. Sé la primera persona: crea un flow y pulsa Compartir con la comunidad.",
   comm_empty_new: "Pulsa Descargar de la comunidad para ver lo que otras personas han compartido.",
   comm_offline: "Sin conexión. Inténtalo cuando tengas internet.",
   comm_new: "Novedades de la comunidad: {n}",
@@ -492,7 +488,6 @@ export default {
   ob_again: "Ver la bienvenida otra vez",
   ob_again_hint: "La breve introducción: idioma, roles y cómo funciona el seguimiento.",
 
-  search_flows_ph: "Buscar flows, pasos o #hashtag",
   search_log_ph: "Buscar sesiones: compañero, figura, notas o fecha",
   search_friends_ph: "Buscar amigos y compañeros",
   inbox_new_flow: "+ Nuevo flow",
@@ -522,10 +517,15 @@ export default {
   my_photos_have: "Tus fotos aquí: {n}",
   media_bad: "Elige una foto.",
   comm_title_figs: "Figuras de la comunidad",
-  comm_intro_figs: "Figuras que otras personas crearon y compartieron en AcroLog. Abre una para verla y ponle un estado para seguirla como cualquier otra figura.",
-  comm_empty_figs: "Aún no hay figuras de la comunidad. Sé la primera persona: crea una figura y pulsa Compartir con la comunidad.",
   comm_copy_fig: "Copiar a mis figuras",
   comm_copied_fig: "Copiada a tus figuras. Edítala a tu manera.",
   comm_publish_confirm_fig: "¿Compartir “{x}” con todas las personas de AcroLog, como {by}? Su nombre, descripción, categoría, nivel, enlace de vídeo y tu nombre serán públicos. Tus fotos y vídeos se quedan en tu móvil. Puedes despublicarla cuando quieras.",
-  e_share_hint_fig: "Desactivado salvo que lo marques. Solo se hacen públicos la figura (nombre, descripción, categoría, nivel, enlace de YouTube o Instagram) y tu nombre. Tus fotos y vídeos nunca se suben."
+  e_share_hint_fig: "Desactivado salvo que lo marques. Solo se hacen públicos la figura (nombre, descripción, categoría, nivel, enlace de YouTube o Instagram) y tu nombre. Tus fotos y vídeos nunca se suben.",
+  tab_library: "Biblioteca",
+  search_lib_ph: "Buscar figuras, flows, pasos o #hashtag",
+  kind_fig: "Figura",
+  kind_flow: "Flow",
+  comm_title_all: "Figuras y flows de la comunidad",
+  comm_intro_all: "Figuras y flows que otras personas crearon y compartieron en AcroLog. Abre uno para verlo y ponle un estado para seguirlo como los tuyos.",
+  comm_empty_all: "Aún no hay nada de la comunidad. Sé la primera persona: crea un flow o una figura y pulsa Compartir con la comunidad."
 };

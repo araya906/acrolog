@@ -41,7 +41,6 @@ export default {
 
   all: "All",
   any_status: "Any status",
-  search_ph: "Search figures or #hashtag",
   none_match: "Nothing matches these filters.",
   n_refs: "{n} refs",
   n_practiced: "practised {n}×",
@@ -49,7 +48,6 @@ export default {
   n_sessions: "{n} sessions",
   new_fig: "+ New figure",
   new_flow: "+ New flow",
-  flows_intro: "Transitions, flows, washing machines and pops. Open one to set its steps and track it as base and flyer; Community has flows other people shared.",
 
   inbox_title: "Links to sort ({n})",
   inbox_hint: "Shared to AcroLog. Make a new flow from one, or pick the figure or flow it shows.",
@@ -418,7 +416,6 @@ export default {
   tutorial_ext: "Tutorial ({x})",
   community: "Community",
   comm_title: "Community flows",
-  comm_intro: "Flows other AcroLog users created and shared. Open one to see its steps, then set a status to track it like any other flow.",
   comm_get: "Get from the community",
   comm_refresh: "Check for new ones",
   comm_checking: "Checking…",
@@ -426,7 +423,6 @@ export default {
   comm_never: "Downloading sends nothing about you.",
   comm_auto: "Check the community when the app opens",
   comm_unavailable: "Community flows need the AcroLog sync server, which this copy of the app doesn't have.",
-  comm_empty: "No community flows yet. Be the first: create a flow, then tap Share with the community.",
   comm_empty_new: "Tap Get from the community to see what others have shared.",
   comm_offline: "No connection. Try again when you are online.",
   comm_new: "New from the community: {n}",
@@ -492,7 +488,6 @@ export default {
   ob_again: "Show the welcome again",
   ob_again_hint: "The short intro: language, roles and how tracking works.",
 
-  search_flows_ph: "Search flows, steps or #hashtag",
   search_log_ph: "Search sessions: partner, figure, notes or date",
   search_friends_ph: "Search friends and partners",
   inbox_new_flow: "+ New flow",
@@ -522,10 +517,15 @@ export default {
   my_photos_have: "Your photos here: {n}",
   media_bad: "Pick a photo.",
   comm_title_figs: "Community figures",
-  comm_intro_figs: "Figures other AcroLog users created and shared. Open one to see it, then set a status to track it like any other figure.",
-  comm_empty_figs: "No community figures yet. Be the first: create a figure, then tap Share with the community.",
   comm_copy_fig: "Copy to my figures",
   comm_copied_fig: "Copied to your figures. Edit it your way.",
   comm_publish_confirm_fig: "Share “{x}” with every AcroLog user, as {by}? Its name, description, category, level, video link and your name will be public. Your photos and videos stay on your phone. You can unpublish it at any time.",
-  e_share_hint_fig: "Off unless you tick it. Only the figure (name, description, category, level, YouTube or Instagram link) and your name become public. Your own photos and videos are never uploaded."
+  e_share_hint_fig: "Off unless you tick it. Only the figure (name, description, category, level, YouTube or Instagram link) and your name become public. Your own photos and videos are never uploaded.",
+  tab_library: "Library",
+  search_lib_ph: "Search figures, flows, steps or #hashtag",
+  kind_fig: "Figure",
+  kind_flow: "Flow",
+  comm_title_all: "Community figures and flows",
+  comm_intro_all: "Figures and flows other AcroLog users created and shared. Open one to see it, then set a status to track it like your own.",
+  comm_empty_all: "Nothing from the community yet. Be the first: create a flow or a figure, then tap Share with the community."
 };

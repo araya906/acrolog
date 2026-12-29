@@ -150,11 +150,11 @@ export function cleanLibFilter(v) {
 // Old tab names in links and bookmarks (#figures, #flows) open the Library with the matching filter.
 export const libFilterForTab = (tab) => (tab === "figures" ? { kind: "fig", cat: "all" } : { kind: "all", cat: "all" });
 
-// Whether a figure or flow passes the type and category filters (community items only under "community").
+// Whether a figure or flow passes the type and category filters. "community" keeps only community items; the other
+// kinds keep them too (the app passes only the community items you track, as the old Figures and Flows tabs did).
 export function libKindMatch(it, { kind, cat }) {
   if (!it) return false;
   if (kind === "community") return !!it.community;
-  if (it.community) return false;
   if (kind === "all") return it.kind === "fig" || it.kind === "flow";
   if (kind === "fig") return it.kind === "fig" && (cat === "all" || it.cat === cat);
   return it.kind === "flow" && it.type === kind;

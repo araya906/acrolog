@@ -25,8 +25,10 @@ test("libKindMatch filters by kind, flow type and figure category", () => {
   const cfig = { kind: "fig", cat: "lbase", community: true }, cflow = { kind: "flow", type: "flow", community: true };
   const all = [fig, trio, tr, pop, cfig, cflow, { kind: "other" }, null];
   const pick = (f) => all.filter((it) => libKindMatch(it, f));
-  assert.deepEqual(pick({ kind: "all", cat: "all" }), [fig, trio, tr, pop]);
-  assert.deepEqual(pick({ kind: "fig", cat: "all" }), [fig, trio]);
+  assert.deepEqual(pick({ kind: "all", cat: "all" }), [fig, trio, tr, pop, cfig, cflow]);
+  assert.deepEqual(pick({ kind: "fig", cat: "all" }), [fig, trio, cfig]);
+  assert.deepEqual(pick({ kind: "fig", cat: "lbase" }), [fig, cfig]);
+  assert.deepEqual(pick({ kind: "flow", cat: "all" }), [cflow]);
   assert.deepEqual(pick({ kind: "fig", cat: "trio" }), [trio]);
   assert.deepEqual(pick({ kind: "transition", cat: "all" }), [tr]);
   assert.deepEqual(pick({ kind: "pop", cat: "all" }), [pop]);
