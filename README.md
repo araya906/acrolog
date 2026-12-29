@@ -51,9 +51,9 @@ no build step, vanilla ES modules, IndexedDB on the device, no server, works off
   and a dot on the Chats tab (read-only, at most every 10 minutes). Needs the sync Worker
   with migrations 0003, 0004 and 0005 (see [server/README.md](server/README.md)).
 - **Settings** open from the gear in the header (the bottom bar has Figures, Flows, Log, Progress, Friends, Chats).
-- **Roadmap**: hiding levels, one panel for figures and flows, a tree of figures: see [docs/ROADMAP.md](docs/ROADMAP.md).
+- **Roadmap**: one panel for figures and flows, a tree of figures: see [docs/ROADMAP.md](docs/ROADMAP.md).
 - **Easy to use**: a short welcome on first run (language, roles, how tracking works), **level chips** on Figures and
-  Flows to hide Basic, Intermediate, Advanced or Expert (remembered per tab), a **list / grid** switch on
+  Flows to hide Basic, Intermediate, Advanced or Expert, and level headings you tap to **fold** (both remembered per tab), a **list / grid** switch on
   Figures and Flows (grid cards show the photo, the YouTube frame if thumbnails are on, or a generated icon; remembered per
   tab), a quick **+ Log** button, minute presets and *Same as last time* in the log, empty states that say what to do
   next, 44 px touch targets, visible focus rings and AA-contrast status colours in light and dark mode.
