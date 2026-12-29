@@ -3,7 +3,7 @@ import { SEED, CATS, FLOW_TYPES, ROLES, STATUS, LEVELS, GUIDE_BASE, ACROPEDIA_BA
 import { PHOTOS } from "./photos.js";
 import { videoInfo, platformName, shrinkImage } from "./media.js";
 import { all, put, remove, clearAll, exportAll, importAll, getSetting, setSetting } from "./store.js";
-import { today, weekly, streakWeeks, totals, practice, statusOf, statusCounts, suggestions, findUrl, igInfo, tagUrl, cleanHiddenLevels, toggleLevel, splitByLevel, levelGroups, LIB_KINDS, libFilterForTab, libKindMatch } from "./stats.js";
+import { today, weekly, streakWeeks, totals, practice, statusOf, statusCounts, suggestions, findUrl, igInfo, tagUrl, cleanHiddenLevels, toggleLevel, splitByLevel, levelGroups, LIB_KINDS, cleanLibFilter, libFilterForTab, libKindMatch } from "./stats.js";
 import { SNAP_KEY, encodeSnap, decodeSnap, snapFromText, buildSnap, validateSnap, together, compare, sameName, crewOn } from "./social.js";
 import { syncConfigured, syncUrl, pushSnap, pullSnaps, deleteSnap, newKey, sidFor } from "./sync.js";
 import { toItem, itemId, fetchCommunity, publishFlow, unpublishFlow, reportFlow } from "./community.js";
@@ -2442,8 +2442,8 @@ async function onClick(e) {
   switch (act) {
     case "filter": {
       const g = b.dataset.group, v = b.dataset.v;
-      if (g === "kind" && LIB_KINDS.includes(v)) S.libf = { ...S.libf, kind: v, cat: v === "fig" ? S.libf.cat : "all" };
-      if (g === "cat") S.libf.cat = v;
+      if (g === "kind") S.libf = { ...S.libf, ...cleanLibFilter({ kind: v, cat: S.libf.cat }) };
+      if (g === "cat") S.libf = { ...S.libf, ...cleanLibFilter({ kind: S.libf.kind, cat: v }) };
       if (g === "status") S.libf.status = v;
       return renderLibrary();
     }

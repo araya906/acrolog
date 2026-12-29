@@ -25,7 +25,7 @@ no build step, vanilla ES modules, IndexedDB on the device, no server, works off
   automatically*. Progress then uploads a few seconds after each change, and friends' updates arrive when the app opens,
   with no links to resend. Off by default; turning it off deletes your copy from the server. Backups carry your profile.
 - **Community flows and figures (optional)**: publish a flow or figure you created (open it → *Share with the community*,
-  or tick it in the editor) and anyone can get it in Flows → **Community** or Figures → **Community**, where it can be
+  or tick it in the editor) and anyone can get it in Library → **Community** (figures and flows together), where it can be
   tracked like any other (your photos are never uploaded); updates and removals reach everyone the next
   time they check. Only the flow (built-in figures as steps) and your name are shared, signed with your sync key so only
   you can update or unpublish it. Report anything wrong or unsafe: a flow is hidden after reports from several people.
@@ -50,17 +50,20 @@ no build step, vanilla ES modules, IndexedDB on the device, no server, works off
   groups you were removed from or that were closed are dropped, and new board messages show as *New: n* on the group
   and a dot on the Chats tab (read-only, at most every 10 minutes). Needs the sync Worker
   with migrations 0003, 0004 and 0005 (see [server/README.md](server/README.md)).
-- **Settings** open from the gear in the header (the bottom bar has Figures, Flows, Log, Progress, Friends, Chats).
-- **Roadmap**: one panel for figures and flows, a tree of figures: see [docs/ROADMAP.md](docs/ROADMAP.md).
-- **Easy to use**: a short welcome on first run (language, roles, how tracking works), **level chips** on Figures and
-  Flows to hide Basic, Intermediate, Advanced or Expert, and level headings you tap to **fold** (both remembered per tab), a **list / grid** switch on
-  Figures and Flows (grid cards show the photo, the YouTube frame if thumbnails are on, or a generated icon; remembered per
-  tab), a quick **+ Log** button, minute presets and *Same as last time* in the log, empty states that say what to do
+- **Library**: figures and flows in one tab with one search and a type filter (*All · Figures · Transition · Flow ·
+  Washing machine · Pops & whips · Community*), the category row when only figures are shown, and the status and level
+  filters; a small glyph on each card says figure or flow. Old `#figures` and `#flows` links open it with the matching
+  filter. Stored data, backups and sync are unchanged.
+- **Settings** open from the gear in the header (the bottom bar has Library, Log, Progress, Friends, Chats).
+- **Roadmap**: the rest of the Library (one *+ New* that asks figure or flow), a tree of figures: see [docs/ROADMAP.md](docs/ROADMAP.md).
+- **Easy to use**: a short welcome on first run (language, roles, how tracking works), **level chips** in the
+  Library to hide Basic, Intermediate, Advanced or Expert, and level headings you tap to **fold** (both remembered on the device), a **list / grid** switch in
+  the Library (grid cards show the photo, the YouTube frame if thumbnails are on, or a generated icon; remembered), a quick **+ Log** button, minute presets and *Same as last time* in the log, empty states that say what to do
   next, 44 px touch targets, visible focus rings and AA-contrast status colours in light and dark mode.
-- **Search everywhere**: Figures, Flows (names, steps, #hashtags, descriptions, community authors), Log (partners,
+- **Search everywhere**: the Library (names, steps, #hashtags, descriptions, community authors), Log (partners,
   figures, notes, dates) and Friends; accent- and case-insensitive.
 - **Your own photos**: add a photo from your gallery or camera to any figure or flow (also while creating or editing
-  your own), or start from one (Figures → *+ New figure from my photo*). Shrunk to 1280 px, kept on the phone, never
+  your own), or start from one (Library → *+ New figure from my photo*). Shrunk to 1280 px, kept on the phone, never
   uploaded. Uploading your own video files was removed on 2026-12-03: put the clip on YouTube (unlisted) or Instagram and
   use its link as the video. Clips saved before that still play from the phone and can be deleted.
 - **Share links into the app**: on Android, Instagram, YouTube or any app → Share → AcroLog opens *Link received*:
