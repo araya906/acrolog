@@ -53,7 +53,6 @@ export default {
   inbox_hint: "Shared to AcroLog. Make a new flow from one, or pick the figure or flow it shows.",
   attach_to: "Attach to…",
   ref_attached: "Added to {x}",
-  ref_shared: "Link saved. Sort it in Figures.",
   ref_dup: "That link is already saved.",
   ig_post: "Instagram post",
   ig_reel: "Instagram reel",
@@ -120,7 +119,7 @@ export default {
   no_sessions: "No sessions yet.",
   with: "With",
 
-  progress_empty: "Start by marking the figures you already know in Figures, then log your first jam.",
+  progress_empty: "Start by marking the figures you already know in the Library, then log your first jam.",
   kpi_sessions: "sessions",
   kpi_hours: "hours",
   kpi_streak: "week streak",
@@ -145,7 +144,7 @@ export default {
   ig_steps: [
     "Install AcroLog (Chrome → ⋮ → Install app).",
     "In Instagram, YouTube or any app: Share → AcroLog (Android, once installed), or copy the link.",
-    "A shared link can become a new flow right away, or wait in Figures until you attach it. You can also paste a link inside any figure.",
+    "A shared link can become a new flow right away, or wait in the Library until you attach it. You can also paste a link inside any figure.",
     "Each figure has a Search #hashtag button to discover new variations."
   ],
   ig_privacy: "AcroLog never logs in to Instagram and contacts it only when you open a link or tap Preview.",
@@ -511,6 +510,11 @@ export default {
   comm_err_detail: "The server refused it ({x}). Try again later.",
   new_fig_media: "+ New figure from my photo",
   new_media_hint: "Pick a photo from your gallery, or take one. It stays on this phone.",
+  new_any: "+ New",
+  new_title: "Add to your library",
+  new_fig_sub: "One pose or shape, tracked as base and as flyer.",
+  new_flow_sub: "Figures in order: a transition, flow, washing machine or pop.",
+  new_preset: "Starts as: {x}",
   my_media: "Your photo",
   my_media_add: "Add a photo",
   my_media_hint: "Photos are shrunk to 1280 px and stay only on this phone. For a video of your own, upload it to YouTube (unlisted) or Instagram and paste its link in the video link field.",
