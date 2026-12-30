@@ -157,6 +157,19 @@ empty list caused by the filter says so and offers *Show all levels*.
 
 ## 7. One panel for figures and flows
 
+**Status (2026-12-29):** step 1 of 2 built. Steps: (a) the **Library** tab: one list, search and filters for both;
+(b) one *+ New* that asks figure or flow, and the last tidy-up.
+Built in (a): the Figures and Flows tabs are one **Library** tab (bottom bar: Library, Log, Progress, Friends, Chats).
+One search over both (figure names, tags, descriptions; flow steps and authors as before), a type filter row
+*All · Figures · Transition · Flow · Washing machine · Pops & whips · Community*, the category row (L-basing, standing,
+therapeutic, trios) only when *Figures* is picked, and the status and level filters for every kind (level chips and
+folded headings from §6 now apply to the Library). Each card has a small figure or flow glyph (with a screen-reader
+label). *Community* lists downloaded figures and flows together. Old links `#figures` and `#flows` open the Library
+filtered to figures or to everything; the list/grid choice carries over from the old Figures tab, and hidden or folded
+levels from the levels both old tabs had hidden or folded. Stored data, backups and sync are unchanged. The Library
+still shows *+ New figure* and *+ New flow* side by side until step (b). Helpers `cleanLibFilter`, `libFilterForTab`,
+`libKindMatch` in `src/stats.js`, tests in `server/test/library.test.mjs`. No Worker change.
+
 Today figures and flows are two tabs with nearly the same list, search, filters and list/grid switch. Merge them into
 one **Library** (or *Moves*) tab:
 

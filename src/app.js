@@ -3,7 +3,7 @@ import { SEED, CATS, FLOW_TYPES, ROLES, STATUS, LEVELS, GUIDE_BASE, ACROPEDIA_BA
 import { PHOTOS } from "./photos.js";
 import { videoInfo, platformName, shrinkImage } from "./media.js";
 import { all, put, remove, clearAll, exportAll, importAll, getSetting, setSetting } from "./store.js";
-import { today, weekly, streakWeeks, totals, practice, statusOf, statusCounts, suggestions, findUrl, igInfo, tagUrl, cleanHiddenLevels, toggleLevel, splitByLevel, levelGroups } from "./stats.js";
+import { today, weekly, streakWeeks, totals, practice, statusOf, statusCounts, suggestions, findUrl, igInfo, tagUrl, cleanHiddenLevels, toggleLevel, splitByLevel, levelGroups, LIB_KINDS, cleanLibFilter, libFilterForTab, libKindMatch } from "./stats.js";
 import { SNAP_KEY, encodeSnap, decodeSnap, snapFromText, buildSnap, validateSnap, together, compare, sameName, crewOn } from "./social.js";
 import { syncConfigured, syncUrl, pushSnap, pullSnaps, deleteSnap, newKey, sidFor } from "./sync.js";
 import { toItem, itemId, fetchCommunity, publishFlow, unpublishFlow, reportFlow } from "./community.js";
@@ -16,12 +16,18 @@ import { dayText, stampText, numText } from "./dates.js";
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const TABS = ["figures", "flows", "log", "progress", "friends", "chats", "data"];
+const TABS = ["library", "log", "progress", "friends", "chats", "data"];
 const LIB_PAGE = 40;
 const SEED_BY_ID = new Map(SEED.map((i) => [i.id, i]));
 
 const PLAY = `<svg class="ig-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="4"/><path d="M10 9l5 3-5 3z" fill="currentColor"/></svg>`;
 const IG = `<svg class="ig-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1"/></svg>`;
+
+// List or grid per tab; the Library (roadmap §7) starts from what the old Figures tab used.
+function libView(v) {
+  const ok = (x) => (x === "grid" ? "grid" : "list");
+  return { library: ok(v?.library ?? v?.figures) };
+}
 
 const S = {
   lang: LANGS[getSetting("lang", "")] ? getSetting("lang", "") : detectLang(),
@@ -34,9 +40,7 @@ const S = {
   practice: new Map(),
   hidden: 0,
   videos: [], // your own video clips: { id, target, blob, name, type, size, added, url (object URL) }
-  fig: { q: "", cat: "all", status: "all" },
-  flowType: "all",
-  flowQ: "", // search in Flows, Log and Friends
+  libf: { q: "", kind: "all", cat: "all", status: "all" }, // Library filters (roadmap §7): search, type, figure category, status
   logQ: "",
   friendQ: "",
   draft: { items: [], mood: 0, editing: null },
@@ -48,8 +52,8 @@ const S = {
   thumbs: getSetting("thumbs", false), // show YouTube video thumbnails (loaded from i.ytimg.com)
   AP: null, // Acropedia library, loaded on first use
   lib: { q: "", tag: "", n: LIB_PAGE },
-  view: { figures: "list", flows: "list", ...getSetting("view", {}) }, // list or grid, per tab
-  hideLv: cleanHiddenLevels(getSetting("hideLv", null)), // levels hidden per tab (roadmap §6)
+  view: libView(getSetting("view", {})), // list or grid, per tab
+  hideLv: cleanHiddenLevels(getSetting("hideLv", null)), // levels hidden per tab (roadmap §6; "library" since §7)
   foldLv: cleanHiddenLevels(getSetting("foldLv", null)), // level headings folded per tab (roadmap §6b), same shape
   groups: cleanGroups(getSetting("groups", [])), // [{ id, secret, name, role, count }]: groups you are in (src/groups.js)
   groupView: new Map(), // id → the group as last fetched (members), only while the app is open
@@ -218,8 +222,7 @@ function renderAll() {
 }
 
 function refresh() {
-  renderFigures();
-  renderFlows();
+  renderLibrary();
   renderLog();
   renderProgress();
   renderFriends();
@@ -228,12 +231,18 @@ function refresh() {
 }
 
 function goto(tab) {
-  if (!TABS.includes(tab)) tab = "figures";
+  // Old links and bookmarks (#figures, #flows) open the Library with the matching type filter.
+  if (tab === "figures" || tab === "flows") {
+    S.libf = { ...S.libf, ...libFilterForTab(tab) };
+    renderLibrary();
+    tab = "library";
+  }
+  if (!TABS.includes(tab)) tab = "library";
   $$(".tab").forEach((s) => { s.hidden = s.dataset.tab !== tab; });
   $$("#tabs button, .top .gear").forEach((b) => b.setAttribute("aria-current", b.dataset.goto === tab ? "page" : "false"));
   if (location.hash !== "#" + tab) history.replaceState(null, "", "#" + tab);
   window.scrollTo(0, 0);
-  $("#fab").hidden = !["figures", "flows", "progress"].includes(tab);
+  $("#fab").hidden = !["library", "progress"].includes(tab);
   if (tab === "friends") pullFriends();
   if (tab === "chats") loadChats();
 }
@@ -258,14 +267,14 @@ function itemCard(it) {
   const thumb = thumbOf(it.id);
   return `<button type="button" class="item s${st(it.id)}${thumb ? " has-thumb" : ""}" data-act="open" data-id="${esc(it.id)}">
     ${thumb ? `<img class="thumb" src="${esc(thumb)}" alt="" loading="lazy">` : ""}
-    <span class="item-top"><b>${p?.fav ? '<span class="fav">★</span> ' : ""}${esc(nm(it))}</b>${dots(it.level)}</span>
+    <span class="item-top"><b>${kindMark(it)}${p?.fav ? '<span class="fav">★</span> ' : ""}${esc(nm(it))}</b>${dots(it.level)}</span>
     <span class="item-sub">${esc(sub.join(" · "))}</span>
     ${steps.length ? `<span class="steps">${steps.map((id) => esc(nm(S.items.get(id)))).join(" → ")}</span>` : ""}
     <span class="pills">${S.roles.map((r) => `<span class="role">${esc(t("role_" + r))}</span>${pill(p?.[r] ?? 0)}`).join("")}</span>
   </button>`;
 }
 
-// Items under level headings. With a tab ("figures" or "flows"), each heading is a button that folds or unfolds its
+// Items under level headings. With a tab ("library"), each heading is a button that folds or unfolds its
 // level (roadmap §6b); a folded level keeps its heading and count but not its cards.
 function byLevel(list, view = "list", tab = "") {
   return levelGroups(list, tab ? S.foldLv[tab] : []).map(({ level: l, items: xs, folded }) => {
@@ -283,6 +292,8 @@ const GLYPH = {
   fig: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.5" r="2"/><path d="M12 7v7M7 10l5-1 5 1M9 21l3-7 3 7"/></svg>`,
   flow: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="6" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="12" cy="18" r="2"/><path d="M7 6h10M18 8l-5 8M6 8l5 8"/></svg>`
 };
+// Small figure or flow glyph before a card's name, so the two stay told apart in the Library (roadmap §7).
+const kindMark = (it) => `<span class="kind-ico" title="${esc(t(it.kind === "flow" ? "kind_flow" : "kind_fig"))}">${GLYPH[it.kind] || ""}</span><span class="sr-only">${esc(t(it.kind === "flow" ? "kind_flow" : "kind_fig"))}: </span>`;
 const initials = (name) => (String(name).match(/[\p{L}\p{N}]+/gu) || ["?"]).slice(0, 2).map((w) => w[0].toLocaleUpperCase()).join("");
 const hueOf = (it) => {
   let h = 0;
@@ -301,7 +312,7 @@ function gridCard(it) {
   const roles = S.roles.map((r) => `<span title="${esc(t("role_" + r))}"><span aria-hidden="true">${esc(t("role_" + r)[0])} <span class="dot s${p?.[r] ?? 0}"></span></span><span class="sr">${esc(t("role_" + r) + ": " + statusName(p?.[r] ?? 0))}</span></span>`).join("");
   return `<button type="button" class="card-g s${st(it.id)}" data-act="open" data-id="${esc(it.id)}">
     ${pic}${p?.fav ? `<span class="fav" aria-label="${esc(t("fav"))}">★</span>` : ""}${it.community ? `<span class="badge">${esc(t("community"))}</span>` : it.group ? `<span class="badge">${esc(groupName(it.group))}</span>` : ""}
-    <span class="meta"><b>${esc(nm(it))}</b>${pill(st(it.id))}<span class="rl">${dots(it.level)}${roles}</span></span>
+    <span class="meta"><b>${kindMark(it)}${esc(nm(it))}</b>${pill(st(it.id))}<span class="rl">${dots(it.level)}${roles}</span></span>
   </button>`;
 }
 
@@ -352,7 +363,7 @@ function renderViewToggles() {
 
 // Level chips (roadmap §6): pressed = shown, with a tick; tapping one hides or shows that level on this tab.
 function renderLevelChips(tab) {
-  const el = $(tab === "figures" ? "#fig-levels" : "#flow-levels");
+  const el = $("#lb-levels");
   el.setAttribute("role", "group");
   el.setAttribute("aria-label", t("lv_label"));
   el.innerHTML = LEVELS.map((l) => {
@@ -371,70 +382,62 @@ function levelList(tab, list) {
 
 const noMatch = (act) => `<div class="empty"><p>${esc(t("none_match"))}</p><button type="button" class="btn" data-act="${act}">${esc(t("filters_clear"))}</button></div>`;
 
-function renderFigures() {
-  const f = S.fig;
-  $("#fig-cats").innerHTML = ["all", ...CATS, "community"].map((c) => chip("cat", c,
-    c === "all" ? t("all") : c === "community" ? t("community") : t("cat_" + c), f.cat === c)).join("");
-  $("#fig-status").innerHTML = ["all", ...STATUS].map((v) => chip("status", v, v === "all" ? t("any_status") : statusName(v),
+// One Library for figures and flows (roadmap §7): one search, a type filter row, the category row when only figures
+// are shown, and the status and level filters. Stored data is unchanged (figures and flows stay apart); only the lists merge.
+const libHit = (it, q) => (it.kind === "flow" ? flowHit(it, q) : hits(q, nm(it), it.tag, txt(it.desc), it.by));
+const statusHit = (it) => S.libf.status === "all" || st(it.id) === Number(S.libf.status);
+const kindLabel = (k) => (k === "all" ? t("all") : k === "fig" ? t("tab_figures") : k === "community" ? t("community") : t("ft_" + k));
+
+function renderLibrary() {
+  const f = S.libf;
+  $("#lb-kinds").innerHTML = LIB_KINDS.map((k) => chip("kind", k, kindLabel(k), f.kind === k)).join("");
+  const cats = $("#lb-cats");
+  cats.hidden = f.kind !== "fig";
+  cats.innerHTML = f.kind === "fig" ? ["all", ...CATS].map((c) => chip("cat", c, c === "all" ? t("all") : t("cat_" + c), f.cat === c)).join("") : "";
+  $("#lb-status").innerHTML = ["all", ...STATUS].map((v) => chip("status", v, v === "all" ? t("any_status") : statusName(v),
     String(f.status) === String(v), v === "all" ? "" : `<span class="dot s${v}"></span>`)).join("");
   renderViewToggles();
-  renderLevelChips("figures");
+  renderLevelChips("library");
   renderInbox();
-  if (f.cat === "community") return renderCommunity("fig");
+  if (f.kind === "community") return renderCommunity();
   const q = fold(f.q.trim()).replace(/^#/, "");
-  const list = sortItems(figs().filter((it) => (f.cat === "all" || it.cat === f.cat)
-    && (f.status === "all" || st(it.id) === Number(f.status))
-    && hits(q, nm(it), it.tag, txt(it.desc))));
-  const lv = levelList("figures", list);
-  $("#fig-list").innerHTML = list.length ? lv.html : noMatch("fig-clear");
-  $("#fig-count").textContent = lv.count;
-}
-
-function renderFlows() {
-  $("#flow-types").innerHTML = ["all", ...FLOW_TYPES, "community"].map((c) => chip("ftype", c,
-    c === "all" ? t("all") : c === "community" ? t("community") : t("ft_" + c), S.flowType === c)).join("");
-  renderViewToggles();
-  renderLevelChips("flows");
-  if (S.flowType === "community") return renderCommunity("flow");
-  const q = fold(S.flowQ.trim()).replace(/^#/, "");
-  const list = sortItems(flows().filter((it) => (S.flowType === "all" || it.type === S.flowType) && flowHit(it, q)));
-  const lv = levelList("flows", list);
-  $("#flow-list").innerHTML = list.length ? lv.html : noMatch("flow-clear");
-  $("#flow-count").textContent = lv.count;
+  const list = sortItems([...figs(), ...flows()].filter((it) => libKindMatch(it, f) && statusHit(it) && libHit(it, q)));
+  const lv = levelList("library", list);
+  $("#lb-list").innerHTML = list.length ? lv.html : noMatch("lib-clear");
+  $("#lb-count").textContent = lv.count;
 }
 
 // ---------- community flows and figures (optional; server/flows.js) ----------
 let commBusy = false;
 
-// kind "flow" (Flows → Community) or "fig" (Figures → Community).
-function renderCommunity(kind) {
-  const fig = kind === "fig";
-  const q = fold((fig ? S.fig.q : S.flowQ).trim()).replace(/^#/, "");
-  const mine = communityItems(kind);
-  const list = sortItems(mine.filter((it) => (fig ? hits(q, nm(it), it.tag, txt(it.desc), it.by) : flowHit(it, q))));
+// Library → Community: downloaded flows and figures together.
+function renderCommunity() {
+  const q = fold(S.libf.q.trim()).replace(/^#/, "");
+  const mine = communityItems();
+  const list = sortItems(mine.filter((it) => statusHit(it) && libHit(it, q)));
   const checked = getSetting("commChecked", "");
-  const lv = levelList(fig ? "figures" : "flows", list);
-  $(fig ? "#fig-count" : "#flow-count").textContent = list.length ? lv.count : "";
+  const lv = levelList("library", list);
+  $("#lb-count").textContent = list.length ? lv.count : "";
   const head = `<div class="card">
-    <h2>${esc(t(fig ? "comm_title_figs" : "comm_title"))}</h2>
-    <p class="hint">${esc(t(fig ? "comm_intro_figs" : "comm_intro"))}</p>
+    <h2>${esc(t("comm_title_all"))}</h2>
+    <p class="hint">${esc(t("comm_intro_all"))}</p>
     ${syncConfigured() ? `<button type="button" class="btn primary wide" data-act="comm-get" ${commBusy ? "disabled aria-busy=\"true\"" : ""}>${esc(t(commBusy ? "comm_checking" : checked ? "comm_refresh" : "comm_get"))}</button>
       <p class="hint" aria-live="polite">${esc(checked ? t("comm_checked", { d: stampText(new Date(checked), S.lang) }) : t("comm_never"))}</p>
       ${checked ? `<label class="check"><input type="checkbox" id="comm-auto" ${getSetting("commAuto", false) ? "checked" : ""}><span>${esc(t("comm_auto"))}</span></label>` : ""}`
     : `<p class="alert warn">${esc(t("comm_unavailable"))}</p>`}
   </div>`;
-  const empty = `<div class="empty"><p>${esc(t(checked ? (fig ? "comm_empty_figs" : "comm_empty") : "comm_empty_new"))}</p>
-    <button type="button" class="btn" data-act="${fig ? "new-fig" : "new-flow"}">${esc(t(fig ? "new_fig" : "new_flow"))}</button></div>`;
-  $(fig ? "#fig-list" : "#flow-list").innerHTML = head + (list.length ? lv.html
-    : q && mine.length ? noMatch(fig ? "fig-clear" : "flow-clear") : empty);
+  const empty = `<div class="empty"><p>${esc(t(checked ? "comm_empty_all" : "comm_empty_new"))}</p>
+    <div class="row"><button type="button" class="btn" data-act="new-flow">${esc(t("new_flow"))}</button>
+    <button type="button" class="btn" data-act="new-fig">${esc(t("new_fig"))}</button></div></div>`;
+  $("#lb-list").innerHTML = head + (list.length ? lv.html
+    : (q || S.libf.status !== "all") && mine.length ? noMatch("lib-clear") : empty);
 }
 
 async function pullCommunity(force = false) {
   if (!syncConfigured() || commBusy) return;
   if (!navigator.onLine) return force ? toast(t("comm_offline")) : undefined;
   commBusy = true;
-  if (S.flowType === "community") renderFlows();
-  if (S.fig.cat === "community") renderFigures();
+  if (S.libf.kind === "community") renderLibrary();
   try {
     const before = new Set(communityItems().map((i) => i.id));
     // Apps from before shared figures skipped them while moving their cursor on: download everything once again.
@@ -1712,7 +1715,7 @@ async function sendCard(id, gid) {
 // A card's link opened in a browser (<app>#see=<ref>): the item's sheet, when this phone has it.
 function openSee(ref) {
   const it = refItem(ref);
-  goto(it?.kind === "flow" ? "flows" : "figures");
+  goto("library");
   if (it) openSheet({ type: "item", id: it.id });
   else toast(t(CID_RE.test(ref) ? "card_missing_shared" : "card_missing"));
 }
@@ -2212,7 +2215,7 @@ function welcomeSheet() {
     <ol class="ob-steps">${t.list("ob_steps").map((x, i) => `<li><span class="n">${i + 1}</span><span>${esc(x)}</span></li>`).join("")}</ol>
     <div class="ob-legend">${STATUS.map((v) => pill(v)).join("")}</div>
     <p class="hint">${esc(t("ob_private"))}</p>
-    <button type="button" class="btn primary wide" data-act="ob-done" data-v="figures">${esc(t("cta_mark"))}</button>
+    <button type="button" class="btn primary wide" data-act="ob-done" data-v="library">${esc(t("cta_mark"))}</button>
     <button type="button" class="btn ghost wide mt" data-act="ob-done" data-v="log">${esc(t("cta_log"))}</button>`;
 }
 
@@ -2439,10 +2442,10 @@ async function onClick(e) {
   switch (act) {
     case "filter": {
       const g = b.dataset.group, v = b.dataset.v;
-      if (g === "cat") S.fig.cat = v;
-      if (g === "status") S.fig.status = v;
-      if (g === "ftype") S.flowType = v;
-      return g === "ftype" ? renderFlows() : renderFigures();
+      if (g === "kind") S.libf = { ...S.libf, ...cleanLibFilter({ kind: v, cat: S.libf.cat }) };
+      if (g === "cat") S.libf = { ...S.libf, ...cleanLibFilter({ kind: S.libf.kind, cat: v }) };
+      if (g === "status") S.libf.status = v;
+      return renderLibrary();
     }
     case "open": return openSheet({ type: "item", id });
     case "close": return closeSheet();
@@ -2652,34 +2655,29 @@ async function onClick(e) {
     }
     case "log-today": return logToday(id);
     case "view": {
-      S.view = { ...S.view, [b.dataset.tab]: b.dataset.v === "grid" ? "grid" : "list" };
+      S.view = { ...S.view, library: b.dataset.v === "grid" ? "grid" : "list" };
       setSetting("view", S.view);
-      return b.dataset.tab === "flows" ? renderFlows() : renderFigures();
+      return renderLibrary();
     }
     case "lv":
     case "lv-all": {
-      const tab = b.dataset.tab === "flows" ? "flows" : "figures";
+      const tab = "library";
       S.hideLv = { ...S.hideLv, [tab]: act === "lv-all" ? [] : toggleLevel(S.hideLv[tab], b.dataset.v) };
       setSetting("hideLv", S.hideLv);
-      return tab === "flows" ? renderFlows() : renderFigures();
+      return renderLibrary();
     }
     case "lv-fold": {
-      const tab = b.dataset.tab === "flows" ? "flows" : "figures", v = Number(b.dataset.v);
+      const tab = "library", v = Number(b.dataset.v);
       S.foldLv = { ...S.foldLv, [tab]: toggleLevel(S.foldLv[tab], v) };
       setSetting("foldLv", S.foldLv);
-      tab === "flows" ? renderFlows() : renderFigures();
+      renderLibrary();
       // The list was redrawn: keep keyboard and screen-reader focus on the heading that was pressed.
-      return $(`#${tab === "flows" ? "flow-list" : "fig-list"} [data-act="lv-fold"][data-v="${v}"]`)?.focus();
+      return $(`#lb-list [data-act="lv-fold"][data-v="${v}"]`)?.focus();
     }
-    case "fig-clear":
-      S.fig = { q: "", cat: "all", status: "all" };
-      $("#fig-q").value = "";
-      return renderFigures();
-    case "flow-clear":
-      S.flowType = "all";
-      S.flowQ = "";
-      $("#flow-q").value = "";
-      return renderFlows();
+    case "lib-clear":
+      S.libf = { q: "", kind: "all", cat: "all", status: "all" };
+      $("#lb-q").value = "";
+      return renderLibrary();
     case "log-clear":
       S.logQ = "";
       $("#log-q").value = "";
@@ -3067,7 +3065,7 @@ async function init() {
   const see = !incoming && !invite && parseSee(location.hash);
   if (invite) history.replaceState(null, "", location.pathname + "#friends");
   if (see) openSee(see);
-  else goto(incoming || invite ? "friends" : location.hash.slice(1) || "figures");
+  else goto(incoming || invite ? "friends" : location.hash.slice(1) || "library");
   await handleShare();
   if (incoming) receiveSnap(incoming);
   else if (invite) receiveInvite(invite);
@@ -3076,7 +3074,7 @@ async function init() {
   else setSetting("onboarded", true);
   document.addEventListener("click", onClick);
   document.addEventListener("change", onChange);
-  $("#fig-q").addEventListener("input", (e) => { S.fig.q = e.target.value; renderFigures(); });
+  $("#lb-q").addEventListener("input", (e) => { S.libf.q = e.target.value; renderLibrary(); });
   $("#session-form").addEventListener("submit", saveSession);
   document.addEventListener("keydown", (e) => {
     const box = e.target.dataset?.threadInput && e.target;
@@ -3094,7 +3092,6 @@ async function init() {
   });
   $("#acropedia-all").href = ACROPEDIA_ALL;
   window.addEventListener("hashchange", onHash);
-  $("#flow-q").addEventListener("input", (e) => { S.flowQ = e.target.value; renderFlows(); });
   $("#log-q").addEventListener("input", (e) => { S.logQ = e.target.value; renderLog(); });
   $("#friend-q").addEventListener("input", (e) => { S.friendQ = e.target.value; renderFriends(); });
   document.addEventListener("input", (e) => {

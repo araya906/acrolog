@@ -106,9 +106,13 @@ export const tagUrl = (tag) => `https://www.instagram.com/explore/tags/${encodeU
 // Levels hidden on the Figures and Flows lists (roadmap §6), remembered on the device as { figures: [..], flows: [..] }.
 // Anything stored is untrusted: only the levels 1–4 survive, once each, in order.
 const LV = [1, 2, 3, 4];
+// Since the Library tab (roadmap §7) there is also a "library" list; a device that has none yet starts from the levels
+// it hid (or folded) on both old tabs, so nothing it showed before disappears.
 export function cleanHiddenLevels(v) {
   const one = (a) => (Array.isArray(a) ? LV.filter((l) => a.some((x) => Number(x) === l)) : []);
-  return { figures: one(v?.figures), flows: one(v?.flows) };
+  const figures = one(v?.figures), flows = one(v?.flows);
+  const library = Array.isArray(v?.library) ? one(v.library) : figures.filter((l) => flows.includes(l));
+  return { figures, flows, library };
 }
 
 // Hide a level that is shown, show it again when it is hidden.
@@ -129,4 +133,29 @@ export function splitByLevel(list, hidden) {
 export function levelGroups(list, folded = []) {
   return LV.map((level) => ({ level, items: list.filter((it) => it.level === level), folded: folded.includes(level) }))
     .filter((g) => g.items.length);
+}
+
+// One Library tab for figures and flows (roadmap §7). Its type filter: every figure and flow, only figures, one flow
+// type, or the community ones. The category filter (L-basing, standing...) only narrows figures.
+export const LIB_KINDS = ["all", "fig", "transition", "flow", "washing", "pop", "community"];
+const LIB_CATS = ["lbase", "standing", "therapeutic", "trio"];
+
+// A filter from anywhere (old links, remembered values) made safe: unknown kinds and categories fall back to "all".
+export function cleanLibFilter(v) {
+  const kind = LIB_KINDS.includes(v?.kind) ? v.kind : "all";
+  const cat = kind === "fig" && LIB_CATS.includes(v?.cat) ? v.cat : "all";
+  return { kind, cat };
+}
+
+// Old tab names in links and bookmarks (#figures, #flows) open the Library with the matching filter.
+export const libFilterForTab = (tab) => (tab === "figures" ? { kind: "fig", cat: "all" } : { kind: "all", cat: "all" });
+
+// Whether a figure or flow passes the type and category filters. "community" keeps only community items; the other
+// kinds keep them too (the app passes only the community items you track, as the old Figures and Flows tabs did).
+export function libKindMatch(it, { kind, cat }) {
+  if (!it) return false;
+  if (kind === "community") return !!it.community;
+  if (kind === "all") return it.kind === "fig" || it.kind === "flow";
+  if (kind === "fig") return it.kind === "fig" && (cat === "all" || it.cat === cat);
+  return it.kind === "flow" && it.type === kind;
 }
