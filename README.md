@@ -53,9 +53,10 @@ no build step, vanilla ES modules, IndexedDB on the device, no server, works off
 - **Library**: figures and flows in one tab with one search and a type filter (*All · Figures · Transition · Flow ·
   Washing machine · Pops & whips · Community*), the category row when only figures are shown, and the status and level
   filters; a small glyph on each card says figure or flow. Old `#figures` and `#flows` links open it with the matching
-  filter. Stored data, backups and sync are unchanged.
+  filter. One **+ New** asks figure, flow or figure from your photo; what the list is filtered to comes first and is
+  filled in (e.g. *Pops & whips* starts a flow of that type, *Trios* a trio figure). Stored data, backups and sync are unchanged.
 - **Settings** open from the gear in the header (the bottom bar has Library, Log, Progress, Friends, Chats).
-- **Roadmap**: the rest of the Library (one *+ New* that asks figure or flow), a tree of figures: see [docs/ROADMAP.md](docs/ROADMAP.md).
+- **Roadmap**: report a problem with the app, a tree of figures: see [docs/ROADMAP.md](docs/ROADMAP.md).
 - **Easy to use**: a short welcome on first run (language, roles, how tracking works), **level chips** in the
   Library to hide Basic, Intermediate, Advanced or Expert, and level headings you tap to **fold** (both remembered on the device), a **list / grid** switch in
   the Library (grid cards show the photo, the YouTube frame if thumbnails are on, or a generated icon; remembered), a quick **+ Log** button, minute presets and *Same as last time* in the log, empty states that say what to do
@@ -63,7 +64,7 @@ no build step, vanilla ES modules, IndexedDB on the device, no server, works off
 - **Search everywhere**: the Library (names, steps, #hashtags, descriptions, community authors), Log (partners,
   figures, notes, dates) and Friends; accent- and case-insensitive.
 - **Your own photos**: add a photo from your gallery or camera to any figure or flow (also while creating or editing
-  your own), or start from one (Library → *+ New figure from my photo*). Shrunk to 1280 px, kept on the phone, never
+  your own), or start from one (Library → *+ New* → *New figure from my photo*). Shrunk to 1280 px, kept on the phone, never
   uploaded. Uploading your own video files was removed on 2026-12-03: put the clip on YouTube (unlisted) or Instagram and
   use its link as the video. Clips saved before that still play from the phone and can be deleted.
 - **Share links into the app**: on Android, Instagram, YouTube or any app → Share → AcroLog opens *Link received*:
@@ -73,7 +74,7 @@ no build step, vanilla ES modules, IndexedDB on the device, no server, works off
 - **Progress**: sessions, hours, weekly streak, sessions per week, status per role, solid figures by level,
   "work on next" suggestions and your most frequent partners.
 - **Instagram as a source**: every figure has a *Search #hashtag* button, and you can attach reel/post links.
-  Once installed, Instagram → Share → **AcroLog** saves the link (Web Share Target); it waits in Figures until you attach it.
+  Once installed, Instagram → Share → **AcroLog** saves the link (Web Share Target); it waits in the Library until you attach it.
   Tracking parameters (`?igsh=`) are stripped. Previews load from Instagram only when you tap *Preview*.
 - **Backup**: export / import a JSON file. Languages: English, Spanish, Basque (euskara). `node tools/check_i18n.mjs` checks that every language has every key.
 

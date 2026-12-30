@@ -157,7 +157,7 @@ empty list caused by the filter says so and offers *Show all levels*.
 
 ## 7. One panel for figures and flows
 
-**Status (2026-12-29):** step 1 of 2 built. Steps: (a) the **Library** tab: one list, search and filters for both;
+**Status (2026-12-30):** section complete (steps 1–2 built). Steps: (a) the **Library** tab: one list, search and filters for both;
 (b) one *+ New* that asks figure or flow, and the last tidy-up.
 Built in (a): the Figures and Flows tabs are one **Library** tab (bottom bar: Library, Log, Progress, Friends, Chats).
 One search over both (figure names, tags, descriptions; flow steps and authors as before), a type filter row
@@ -169,6 +169,13 @@ filtered to figures or to everything; the list/grid choice carries over from the
 levels from the levels both old tabs had hidden or folded. Stored data, backups and sync are unchanged. The Library
 still shows *+ New figure* and *+ New flow* side by side until step (b). Helpers `cleanLibFilter`, `libFilterForTab`,
 `libKindMatch` in `src/stats.js`, tests in `server/test/library.test.mjs`. No Worker change.
+Built in (b): the Library has one **+ New** button that opens *Add to your library* with three choices: *New figure*,
+*New flow* and *New figure from my photo*, each with one line saying what it is. The kind the Library is filtered to
+comes first (highlighted) and is filled in: a flow type (*Transition*, *Flow*, *Washing machine*, *Pops & whips*) starts
+a flow of that type, a figure category (e.g. *Trios*) a figure in it; the editor can still change it. The Community
+empty state uses the same button. Tidy-up: texts that still sent people to the old Figures tab (a shared link waiting,
+the Progress empty state) now say Library, and an unused string was removed. Helper `newFor` in `src/stats.js`, tests in
+`server/test/library.test.mjs`. No Worker change.
 
 Today figures and flows are two tabs with nearly the same list, search, filters and list/grid switch. Merge them into
 one **Library** (or *Moves*) tab:
