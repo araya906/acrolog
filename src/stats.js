@@ -159,3 +159,14 @@ export function libKindMatch(it, { kind, cat }) {
   if (kind === "fig") return it.kind === "fig" && (cat === "all" || it.cat === cat);
   return it.kind === "flow" && it.type === kind;
 }
+
+// Library → + New (roadmap §7b): which choice to offer first, and what to fill in, from the Library's type filter.
+// Figures (one category or all) start a figure in that category; a flow type starts a flow of that type; All and
+// Community keep the figure first and preset nothing.
+const NEW_FLOW_TYPES = ["transition", "flow", "washing", "pop"];
+export function newFor(f) {
+  const { kind, cat } = cleanLibFilter(f);
+  if (kind === "fig") return { first: "fig", fig: cat === "all" ? {} : { cat }, flow: {} };
+  if (NEW_FLOW_TYPES.includes(kind)) return { first: "flow", fig: {}, flow: { type: kind } };
+  return { first: "fig", fig: {}, flow: {} };
+}

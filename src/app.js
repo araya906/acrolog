@@ -3,7 +3,7 @@ import { SEED, CATS, FLOW_TYPES, ROLES, STATUS, LEVELS, GUIDE_BASE, ACROPEDIA_BA
 import { PHOTOS } from "./photos.js";
 import { videoInfo, platformName, shrinkImage } from "./media.js";
 import { all, put, remove, clearAll, exportAll, importAll, getSetting, setSetting } from "./store.js";
-import { today, weekly, streakWeeks, totals, practice, statusOf, statusCounts, suggestions, findUrl, igInfo, tagUrl, cleanHiddenLevels, toggleLevel, splitByLevel, levelGroups, LIB_KINDS, cleanLibFilter, libFilterForTab, libKindMatch } from "./stats.js";
+import { today, weekly, streakWeeks, totals, practice, statusOf, statusCounts, suggestions, findUrl, igInfo, tagUrl, cleanHiddenLevels, toggleLevel, splitByLevel, levelGroups, LIB_KINDS, cleanLibFilter, libFilterForTab, libKindMatch, newFor } from "./stats.js";
 import { SNAP_KEY, encodeSnap, decodeSnap, snapFromText, buildSnap, validateSnap, together, compare, sameName, crewOn } from "./social.js";
 import { syncConfigured, syncUrl, pushSnap, pullSnaps, deleteSnap, newKey, sidFor } from "./sync.js";
 import { toItem, itemId, fetchCommunity, publishFlow, unpublishFlow, reportFlow } from "./community.js";
@@ -427,8 +427,7 @@ function renderCommunity() {
     : `<p class="alert warn">${esc(t("comm_unavailable"))}</p>`}
   </div>`;
   const empty = `<div class="empty"><p>${esc(t(checked ? "comm_empty_all" : "comm_empty_new"))}</p>
-    <div class="row"><button type="button" class="btn" data-act="new-flow">${esc(t("new_flow"))}</button>
-    <button type="button" class="btn" data-act="new-fig">${esc(t("new_fig"))}</button></div></div>`;
+    <div class="row"><button type="button" class="btn" data-act="new-any" aria-haspopup="dialog">${esc(t("new_any"))}</button></div></div>`;
   $("#lb-list").innerHTML = head + (list.length ? lv.html
     : (q || S.libf.status !== "all") && mine.length ? noMatch("lib-clear") : empty);
 }
@@ -733,6 +732,8 @@ function renderSheet() {
     $("#sheet-body").innerHTML = editorSheet(S.sheet.item);
   } else if (type === "library") {
     $("#sheet-body").innerHTML = librarySheet();
+  } else if (type === "new") {
+    $("#sheet-body").innerHTML = newSheet();
   } else if (type === "friend") {
     const fr = S.friends.find((f) => f.id === S.sheet.id);
     if (!fr) return closeSheet();
@@ -2202,6 +2203,20 @@ async function deleteVideos(target) {
 
 const newItem = (kind, extra = {}) => ({ id: "u-" + uid(), kind, isNew: true, name: "", level: 1, cat: "lbase", type: "flow", steps: [], tag: "", ...extra });
 
+// Library → + New (roadmap §7b): figure, flow or figure from a photo. What the Library is filtered to comes first and
+// is filled in (a flow type, a figure category); the person can still change it in the editor.
+function newSheet() {
+  const nf = newFor(S.libf);
+  const pre = (x) => `<span class="hint">${esc(t("new_preset", { x }))}</span>`;
+  const fig = `<button type="button" class="btn wide new-opt${nf.first === "fig" ? " primary" : ""}" data-act="new-fig">
+      <strong>${esc(t("new_fig"))}</strong><span class="hint">${esc(t("new_fig_sub"))}</span>${nf.fig.cat ? pre(t("cat_" + nf.fig.cat)) : ""}</button>`;
+  const flow = `<button type="button" class="btn wide new-opt${nf.first === "flow" ? " primary" : ""}" data-act="new-flow">
+      <strong>${esc(t("new_flow"))}</strong><span class="hint">${esc(t("new_flow_sub"))}</span>${nf.flow.type ? pre(t("ft_" + nf.flow.type)) : ""}</button>`;
+  const photo = `<label class="btn wide file new-opt"><strong>${esc(t("new_fig_media"))}</strong><span class="hint">${esc(t("new_media_hint"))}</span>
+      <input type="file" accept="image/*" data-change="new-fig-media" aria-label="${esc(t("new_fig_media"))}"></label>`;
+  return sheetTop(t("new_title")) + `<div class="new-pick">${nf.first === "flow" ? flow + fig : fig + flow}${photo}</div>`;
+}
+
 // ---------- first run ----------
 function welcomeSheet() {
   const rv = S.roles.length === 2 ? "both" : S.roles[0];
@@ -2753,9 +2768,13 @@ async function onClick(e) {
       refresh();
       return renderSheet();
     }
+    case "new-any":
+      return openSheet({ type: "new" });
     case "new-fig":
-    case "new-flow":
-      return openSheet({ type: "edit", item: newItem(act === "new-flow" ? "flow" : "fig") });
+    case "new-flow": {
+      const kind = act === "new-flow" ? "flow" : "fig";
+      return openSheet({ type: "edit", item: newItem(kind, newFor(S.libf)[kind]) });
+    }
     case "ref-new": {
       // A shared or saved link becomes the video of a new flow (or figure).
       const r = S.refs.find((x) => x.id === b.dataset.ref);
@@ -2981,7 +3000,7 @@ async function onChange(e) {
     el.value = "";
     const m = file && mediaOf(file);
     if (!m) return;
-    return openSheet({ type: "edit", item: newItem("fig", { name: fileTitle(file), ...m }) });
+    return openSheet({ type: "edit", item: newItem("fig", { ...newFor(S.libf).fig, name: fileTitle(file), ...m }) });
   }
   if (el.dataset.change === "attach" && el.value) {
     const r = S.refs.find((x) => x.id === el.dataset.ref);

@@ -54,7 +54,6 @@ export default {
   inbox_hint: "AcroLog-era partekatuak. Sortu fluxu berri bat batekin, edo aukeratu erakusten duen figura edo fluxua.",
   attach_to: "Lotu honi…",
   ref_attached: "Gehituta: {x}",
-  ref_shared: "Esteka gorde da. Ordenatu Figuretan.",
   ref_dup: "Esteka hori gordeta dago jada.",
   ig_post: "Instagram argitalpena",
   ig_reel: "Instagram reel-a",
@@ -121,7 +120,7 @@ export default {
   no_sessions: "Oraindik ez dago saiorik.",
   with: "Norekin:",
 
-  progress_empty: "Hasteko, markatu Figuretan dagoeneko dakizkizunak, eta erregistratu zure lehen jam-a.",
+  progress_empty: "Hasteko, markatu Liburutegian dagoeneko dakizkizun figurak, eta erregistratu zure lehen jam-a.",
   kpi_sessions: "saio",
   kpi_hours: "ordu",
   kpi_streak: "asteko segida",
@@ -146,7 +145,7 @@ export default {
   ig_steps: [
     "Instalatu AcroLog (Chrome → ⋮ → Instalatu aplikazioa).",
     "Instagramen, YouTuben edo edozein aplikaziotan: Partekatu → AcroLog (Android, instalatu ondoren), edo kopiatu esteka.",
-    "Partekatutako esteka bat berehala fluxu berri bihur daiteke, edo Figuretan itxaron lotu arte. Esteka edozein figuraren barruan itsats dezakezu ere.",
+    "Partekatutako esteka bat berehala fluxu berri bihur daiteke, edo Liburutegian itxaron lotu arte. Esteka edozein figuraren barruan itsats dezakezu ere.",
     "Figura bakoitzak Bilatu #traola botoia du aldaera berriak aurkitzeko."
   ],
   ig_privacy: "AcroLog ez da inoiz Instagramen sartzen, eta esteka bat ireki edo Aurrebista sakatzen duzunean bakarrik konektatzen da.",
@@ -512,6 +511,11 @@ export default {
   comm_err_detail: "Zerbitzariak ukatu egin du ({x}). Saiatu berriro geroago.",
   new_fig_media: "+ Figura berria nire argazkitik",
   new_media_hint: "Aukeratu argazki bat galeriatik, edo atera bat. Telefono honetan geratzen da.",
+  new_any: "+ Berria",
+  new_title: "Gehitu zure liburutegira",
+  new_fig_sub: "Jarrera edo forma bat, base eta flyer gisa jarraitzen duzuna.",
+  new_flow_sub: "Figurak ordenan: trantsizio bat, fluxua, washing machine bat edo pop bat.",
+  new_preset: "Honela hasten da: {x}",
   my_media: "Zure argazkia",
   my_media_add: "Gehitu argazkia",
   my_media_hint: "Argazkiak 1280 px-era txikitzen dira eta telefono honetan bakarrik geratzen dira. Zure bideo baterako, igo YouTubera (zerrendatu gabe) edo Instagramera eta itsatsi esteka Bideo-esteka eremuan.",

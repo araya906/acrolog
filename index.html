@@ -28,11 +28,8 @@
     <section id="tab-library" class="tab" data-tab="library">
       <div class="card inbox" id="inbox" hidden></div>
       <div class="row new-row">
-        <button type="button" class="btn primary" data-act="new-fig" data-i18n="new_fig"></button>
-        <button type="button" class="btn primary" data-act="new-flow" data-i18n="new_flow"></button>
-        <label class="btn file"><span data-i18n="new_fig_media"></span><input type="file" accept="image/*" data-change="new-fig-media"></label>
+        <button type="button" class="btn primary" data-act="new-any" aria-haspopup="dialog" data-i18n="new_any"></button>
       </div>
-      <p class="hint" data-i18n="new_media_hint"></p>
       <input id="lb-q" type="search" autocomplete="off" data-i18n-ph="search_lib_ph" data-i18n-aria="search_lib_ph">
       <div class="filters" id="lb-kinds"></div>
       <div class="filters" id="lb-cats" hidden></div>

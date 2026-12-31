@@ -2,7 +2,7 @@
 // node --test test/library.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanHiddenLevels, cleanLibFilter, libFilterForTab, libKindMatch, LIB_KINDS } from "../../src/stats.js";
+import { cleanHiddenLevels, cleanLibFilter, libFilterForTab, libKindMatch, LIB_KINDS, newFor } from "../../src/stats.js";
 
 test("cleanLibFilter keeps known kinds, and a category only for figures", () => {
   assert.deepEqual(cleanLibFilter(null), { kind: "all", cat: "all" });
@@ -41,4 +41,18 @@ test("cleanHiddenLevels starts the Library from levels hidden on both old tabs",
   assert.deepEqual(cleanHiddenLevels({ figures: [1, 4], flows: [4], library: [] }).library, []);
   assert.deepEqual(cleanHiddenLevels({ library: [3, "1", 9, 1] }).library, [1, 3]);
   assert.deepEqual(cleanHiddenLevels({ library: "1" }).library, []);
+});
+
+test("newFor offers the kind the Library is filtered to first, with its type or category", () => {
+  const plain = { first: "fig", fig: {}, flow: {} };
+  assert.deepEqual(newFor(null), plain);
+  assert.deepEqual(newFor({ kind: "all", cat: "all" }), plain);
+  assert.deepEqual(newFor({ kind: "community", cat: "all" }), plain);
+  assert.deepEqual(newFor({ kind: "fig", cat: "all" }), plain);
+  assert.deepEqual(newFor({ kind: "fig", cat: "trio" }), { first: "fig", fig: { cat: "trio" }, flow: {} });
+  assert.deepEqual(newFor({ kind: "fig", cat: "<b>" }), plain);
+  assert.deepEqual(newFor({ kind: "pop", cat: "all" }), { first: "flow", fig: {}, flow: { type: "pop" } });
+  assert.deepEqual(newFor({ kind: "washing" }), { first: "flow", fig: {}, flow: { type: "washing" } });
+  assert.deepEqual(newFor({ kind: "transition", cat: "trio" }), { first: "flow", fig: {}, flow: { type: "transition" } });
+  assert.deepEqual(newFor({ kind: "__proto__" }), plain);
 });

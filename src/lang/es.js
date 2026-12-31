@@ -53,7 +53,6 @@ export default {
   inbox_hint: "Compartidos con AcroLog. Crea un flow nuevo con uno, o elige la figura o el flow que muestra.",
   attach_to: "Añadir a…",
   ref_attached: "Añadido a {x}",
-  ref_shared: "Enlace guardado. Ordénalo en Figuras.",
   ref_dup: "Ese enlace ya está guardado.",
   ig_post: "Publicación de Instagram",
   ig_reel: "Reel de Instagram",
@@ -120,7 +119,7 @@ export default {
   no_sessions: "Aún no hay sesiones.",
   with: "Con",
 
-  progress_empty: "Empieza marcando en Figuras las que ya conoces y luego apunta tu primera jam.",
+  progress_empty: "Empieza marcando en la Biblioteca las figuras que ya conoces y luego apunta tu primera jam.",
   kpi_sessions: "sesiones",
   kpi_hours: "horas",
   kpi_streak: "semanas seguidas",
@@ -145,7 +144,7 @@ export default {
   ig_steps: [
     "Instala AcroLog (Chrome → ⋮ → Instalar aplicación).",
     "En Instagram, YouTube o cualquier app: Compartir → AcroLog (Android, una vez instalada), o copia el enlace.",
-    "Un enlace compartido puede convertirse al momento en un flow nuevo, o esperar en Figuras hasta que lo asignes. También puedes pegar un enlace dentro de cualquier figura.",
+    "Un enlace compartido puede convertirse al momento en un flow nuevo, o esperar en la Biblioteca hasta que lo asignes. También puedes pegar un enlace dentro de cualquier figura.",
     "Cada figura tiene un botón Buscar #hashtag para descubrir variantes."
   ],
   ig_privacy: "AcroLog nunca inicia sesión en Instagram y solo contacta con él al abrir un enlace o pulsar Vista previa.",
@@ -511,6 +510,11 @@ export default {
   comm_err_detail: "El servidor lo rechazó ({x}). Inténtalo más tarde.",
   new_fig_media: "+ Nueva figura desde mi foto",
   new_media_hint: "Elige una foto de tu galería o haz una. Se queda en este móvil.",
+  new_any: "+ Nuevo",
+  new_title: "Añadir a tu biblioteca",
+  new_fig_sub: "Una postura o forma, que sigues como base y como flyer.",
+  new_flow_sub: "Figuras en orden: una transición, flow, lavadora o pop.",
+  new_preset: "Empieza como: {x}",
   my_media: "Tu foto",
   my_media_add: "Añadir foto",
   my_media_hint: "Las fotos se reducen a 1280 px y se quedan solo en este móvil. Para un vídeo tuyo, súbelo a YouTube (oculto) o Instagram y pega su enlace en el campo de enlace de vídeo.",
