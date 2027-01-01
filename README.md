@@ -56,7 +56,10 @@ no build step, vanilla ES modules, IndexedDB on the device, no server, works off
   filter. One **+ New** asks figure, flow or figure from your photo; what the list is filtered to comes first and is
   filled in (e.g. *Pops & whips* starts a flow of that type, *Trios* a trio figure). Stored data, backups and sync are unchanged.
 - **Settings** open from the gear in the header (the bottom bar has Library, Log, Progress, Friends, Chats).
-- **Roadmap**: report a problem with the app, a tree of figures: see [docs/ROADMAP.md](docs/ROADMAP.md).
+- **Next from here** (a tree of figures, first step): every figure's sheet lists the figures your flows go to from it,
+  each with its status and the flows that teach the move, and *+ Start a transition from here*.
+- **Roadmap**: report a problem with the app, the rest of the tree of figures (the flow editor suggests next steps, a
+  small tree view): see [docs/ROADMAP.md](docs/ROADMAP.md).
 - **Easy to use**: a short welcome on first run (language, roles, how tracking works), **level chips** in the
   Library to hide Basic, Intermediate, Advanced or Expert, and level headings you tap to **fold** (both remembered on the device), a **list / grid** switch in
   the Library (grid cards show the photo, the YouTube frame if thumbnails are on, or a generated icon; remembered), a quick **+ Log** button, minute presets and *Same as last time* in the log, empty states that say what to do

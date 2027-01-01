@@ -3,7 +3,7 @@ import { SEED, CATS, FLOW_TYPES, ROLES, STATUS, LEVELS, GUIDE_BASE, ACROPEDIA_BA
 import { PHOTOS } from "./photos.js";
 import { videoInfo, platformName, shrinkImage } from "./media.js";
 import { all, put, remove, clearAll, exportAll, importAll, getSetting, setSetting } from "./store.js";
-import { today, weekly, streakWeeks, totals, practice, statusOf, statusCounts, suggestions, findUrl, igInfo, tagUrl, cleanHiddenLevels, toggleLevel, splitByLevel, levelGroups, LIB_KINDS, cleanLibFilter, libFilterForTab, libKindMatch, newFor } from "./stats.js";
+import { today, weekly, streakWeeks, totals, practice, statusOf, statusCounts, suggestions, findUrl, igInfo, tagUrl, cleanHiddenLevels, toggleLevel, splitByLevel, levelGroups, LIB_KINDS, cleanLibFilter, libFilterForTab, libKindMatch, newFor, nextFigures } from "./stats.js";
 import { SNAP_KEY, encodeSnap, decodeSnap, snapFromText, buildSnap, validateSnap, together, compare, sameName, crewOn } from "./social.js";
 import { syncConfigured, syncUrl, pushSnap, pullSnaps, deleteSnap, newKey, sidFor } from "./sync.js";
 import { toItem, itemId, fetchCommunity, publishFlow, unpublishFlow, reportFlow } from "./community.js";
@@ -804,6 +804,7 @@ function itemSheet(it) {
     <div class="inline"><input id="ref-url" type="url" inputmode="url" autocomplete="off" placeholder="${esc(t("ref_ph"))}" aria-label="${esc(t("ref_label"))}">
       <button type="button" class="btn small" data-act="add-ref" data-id="${esc(it.id)}">${esc(t("add"))}</button></div>
     <p class="hint">${esc(t("ref_hint"))}</p>
+    ${treeHtml(it)}
     ${usedIn.length ? `<h3>${esc(t("used_in"))}</h3><div class="row">${usedIn.map((fl) =>
       `<button type="button" class="chip" data-act="open" data-id="${esc(fl.id)}">${esc(nm(fl))}</button>`).join("")}</div>` : ""}
     ${communityBox(it)}
@@ -813,6 +814,20 @@ function itemSheet(it) {
       ${edited ? `<button type="button" class="btn ghost small" data-act="reset-item" data-id="${esc(it.id)}">${esc(t("reset"))}</button>` : ""}
       <button type="button" class="btn danger small" data-act="del-item" data-id="${esc(it.id)}">${esc(t(seed ? "hide" : "delete"))}</button>
     </div>`}`;
+}
+
+// A tree of figures (roadmap §9a): in a figure's sheet, the figures your flows go to from it (built-in, your own,
+// tracked community and group flows), each with its status and the flows that teach the move.
+function treeHtml(it) {
+  if (it.kind !== "fig") return "";
+  const figIds = new Set(figs().map((f) => f.id));
+  const next = nextFigures(it.id, flows().map((fl) => ({ id: fl.id, steps: stepsOf(fl) })), (id) => figIds.has(id));
+  const flowLink = (id) => `<button type="button" class="link" data-act="open" data-id="${esc(id)}">${esc(nm(S.items.get(id)))}</button>`;
+  const via = (ids) => `<span class="hint">${esc(t("tree_via"))} ${ids.slice(0, 3).map(flowLink).join(", ")}${ids.length > 3 ? " " + esc(t("tree_more", { n: ids.length - 3 })) : ""}</span>`;
+  const list = next.length ? `<ul class="tree-list">${next.map((n) => `<li><button type="button" class="link" data-act="open" data-id="${esc(n.id)}">${esc(nm(S.items.get(n.id)))}</button> ${pill(st(n.id))}
+      ${via(n.via)}</li>`).join("")}</ul>` : `<p class="hint">${esc(t("tree_none"))}</p>`;
+  return `<h3>${esc(t("tree_title"))}</h3>${list}
+    <div class="row"><button type="button" class="btn small ghost" data-act="tree-new" data-id="${esc(it.id)}">${esc(t("tree_new"))}</button></div>`;
 }
 
 // A video clip of your own saved before 2026-12-03 (adding new ones was removed): still played from the phone
@@ -2770,6 +2785,9 @@ async function onClick(e) {
     }
     case "new-any":
       return openSheet({ type: "new" });
+    case "tree-new":
+      // A transition that starts at this figure (roadmap §9a): the person adds where it goes.
+      return S.items.get(id)?.kind === "fig" ? openSheet({ type: "edit", item: newItem("flow", { type: "transition", steps: [id] }) }) : undefined;
     case "new-fig":
     case "new-flow": {
       const kind = act === "new-flow" ? "flow" : "fig";

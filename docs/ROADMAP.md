@@ -207,6 +207,15 @@ a wrong level, or a translation error.
 
 ## 9. A tree of figures: what can come next
 
+**Status (2026-12-31):** step 1 of 3 built. Steps: (a) *Next from here* in every figure's sheet; (b) the flow
+editor's step picker offers the known next figures first and notes a step with no known way from the previous one;
+(c) hand-written `next` edges in `src/catalog.js` and a small two-level tree view.
+Built in (a): a figure's sheet lists **Next from here**: every figure that follows it in one of your flows (built-in,
+your own, tracked community and group flows), with its status and *via* the flows that teach the move (up to three,
+then *+n more*), most-taught first; tap a figure or a flow to open it. A figure with no known next moves says so, and
+*+ Start a transition from here* opens a new Transition whose first step is this figure. Helper `nextFigures` in
+`src/stats.js`, tests in `server/test/tree.test.mjs`. No Worker change.
+
 **Goal.** From one figure, show the figures that make sense next (and how to get there), so that from *star* you are
 pointed to the transitions that exist, not straight to *whale*.
 

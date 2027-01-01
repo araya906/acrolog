@@ -170,3 +170,21 @@ export function newFor(f) {
   if (NEW_FLOW_TYPES.includes(kind)) return { first: "flow", fig: {}, flow: { type: kind } };
   return { first: "fig", fig: {}, flow: {} };
 }
+
+// A tree of figures (roadmap §9a): the figures that follow one figure in some flow. Every pair of consecutive steps
+// A → B in a flow is a known move; `via` lists the flows that teach it (each once), most-taught moves first, then in
+// the order the flows came. Steps that are not figures (isFig false), repeats (A → A) and broken flows are skipped.
+export function nextFigures(id, flows, isFig = () => true) {
+  const out = new Map();
+  for (const fl of Array.isArray(flows) ? flows : []) {
+    const s = Array.isArray(fl?.steps) ? fl.steps : [];
+    for (let i = 0; i < s.length - 1; i++) {
+      const to = s[i + 1];
+      if (s[i] !== id || to === id || typeof to !== "string" || !isFig(to)) continue;
+      if (!out.has(to)) out.set(to, []);
+      const via = out.get(to);
+      if (!via.includes(fl.id)) via.push(fl.id);
+    }
+  }
+  return [...out].map(([to, via]) => ({ id: to, via })).sort((a, b) => b.via.length - a.via.length);
+}
