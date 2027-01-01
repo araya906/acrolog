@@ -2,7 +2,7 @@
 // node --test test/tree.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { nextFigures } from "../../src/stats.js";
+import { nextFigures, stepChoices, stepGaps } from "../../src/stats.js";
 import { FLOWS, FIG_IDS } from "../../src/catalog.js";
 
 test("nextFigures lists the figures that follow, with the flows that teach each move", () => {
@@ -45,4 +45,40 @@ test("the built-in flows give known moves between built-in figures", () => {
     }
   }
   assert.ok(edges >= 39, "edges: " + edges);
+});
+
+test("stepChoices puts the known next figures first and leaves out the flow being edited", () => {
+  const flows = [
+    { id: "f1", steps: ["star", "throne", "whale"] },
+    { id: "f2", steps: ["star", "throne"] },
+    { id: "f3", steps: ["star", "bird"] },
+    { id: "me", steps: ["star", "whale"] }
+  ];
+  const all = ["bird", "star", "throne", "whale"];
+  assert.deepEqual(stepChoices("star", flows, all, "me"), { next: ["throne", "bird"], rest: ["star", "whale"] });
+  assert.deepEqual(stepChoices("star", flows, all), { next: ["throne", "bird", "whale"], rest: ["star"] });
+  assert.deepEqual(stepChoices("", flows, all), { next: [], rest: all });
+  assert.deepEqual(stepChoices("star", flows, ["throne", 5, "whale"], "me"), { next: ["throne"], rest: ["whale"] });
+  assert.deepEqual(stepChoices("star", null, null), { next: [], rest: [] });
+});
+
+test("stepGaps flags moves no other flow teaches", () => {
+  const flows = [{ id: "f1", steps: ["star", "throne", "whale"] }, { id: "me", steps: ["star", "whale"] }];
+  assert.deepEqual(stepGaps(["star", "throne", "whale"], flows, "me"), []);
+  assert.deepEqual(stepGaps(["star", "whale"], flows, "me"), [1]);
+  assert.deepEqual(stepGaps(["star", "whale"], flows), []);
+  assert.deepEqual(stepGaps(["whale", "star", "star", "throne", "bird"], flows, "me"), [1, 4]);
+  assert.deepEqual(stepGaps(["star"], flows), []);
+  assert.deepEqual(stepGaps("star,whale", flows), []);
+  assert.deepEqual(stepGaps(["star", "whale"], [null, { id: "x", steps: "star,whale" }]), [1]);
+});
+
+test("in the built-in catalog, Front bird suggests Throne and Star → Whale is a gap", () => {
+  const ids = [...FIG_IDS];
+  const { next, rest } = stepChoices("front-bird", FLOWS, ids);
+  assert.ok(next.includes("throne"));
+  assert.ok(!rest.includes("throne"));
+  assert.equal(next.length + rest.length, ids.length);
+  assert.deepEqual(stepGaps(["star", "whale"], FLOWS), [1]);
+  assert.deepEqual(stepGaps(["front-bird", "throne"], FLOWS), []);
 });

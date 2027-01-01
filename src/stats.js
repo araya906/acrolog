@@ -188,3 +188,29 @@ export function nextFigures(id, flows, isFig = () => true) {
   }
   return [...out].map(([to, via]) => ({ id: to, via })).sort((a, b) => b.via.length - a.via.length);
 }
+
+// Flow editor step picker (roadmap §9b): the figure ids known to follow `last` in the other flows (most-taught first),
+// then every other figure in the given order. `skip` is the flow being edited, so it never suggests its own moves.
+export function stepChoices(last, flows, allIds, skip = "") {
+  const ids = Array.isArray(allIds) ? allIds.filter((x) => typeof x === "string") : [];
+  const known = new Set(ids);
+  const others = (Array.isArray(flows) ? flows : []).filter((fl) => fl && fl.id !== skip);
+  const next = typeof last === "string" && last ? nextFigures(last, others, (id) => known.has(id)).map((n) => n.id) : [];
+  const first = new Set(next);
+  return { next, rest: ids.filter((id) => !first.has(id)) };
+}
+
+// Indexes i (≥ 1) of steps whose move from steps[i - 1] appears in none of the other flows (e.g. Star → Whale).
+// Repeated figures are not flagged. A note only: the flow stays valid.
+export function stepGaps(steps, flows, skip = "") {
+  const s = Array.isArray(steps) ? steps : [];
+  const others = (Array.isArray(flows) ? flows : []).filter((fl) => fl && fl.id !== skip);
+  const edges = new Set();
+  for (const fl of others) {
+    const xs = Array.isArray(fl.steps) ? fl.steps : [];
+    for (let i = 0; i < xs.length - 1; i++) edges.add(xs[i] + "\u0000" + xs[i + 1]);
+  }
+  const out = [];
+  for (let i = 1; i < s.length; i++) if (s[i] !== s[i - 1] && !edges.has(s[i - 1] + "\u0000" + s[i])) out.push(i);
+  return out;
+}
