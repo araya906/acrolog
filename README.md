@@ -56,10 +56,12 @@ no build step, vanilla ES modules, IndexedDB on the device, no server, works off
   filter. One **+ New** asks figure, flow or figure from your photo; what the list is filtered to comes first and is
   filled in (e.g. *Pops & whips* starts a flow of that type, *Trios* a trio figure). Stored data, backups and sync are unchanged.
 - **Settings** open from the gear in the header (the bottom bar has Library, Log, Progress, Friends, Chats).
-- **Next from here** (a tree of figures, first step): every figure's sheet lists the figures your flows go to from it,
-  each with its status and the flows that teach the move, and *+ Start a transition from here*.
-- **Roadmap**: report a problem with the app, the rest of the tree of figures (the flow editor suggests next steps, a
-  small tree view): see [docs/ROADMAP.md](docs/ROADMAP.md).
+- **Next from here** (a tree of figures, steps 1–2): every figure's sheet lists the figures your flows go to from it,
+  each with its status and the flows that teach the move, and *+ Start a transition from here*. In the flow editor the
+  step picker lists first the figures your other flows go to from the last step (*After Star*), and a step that none of
+  them reaches from the one before gets a note (*No known transition Star → Whale … add one in between?*), never a block.
+- **Roadmap**: report a problem with the app, the rest of the tree of figures (curated next moves, a small tree view):
+  see [docs/ROADMAP.md](docs/ROADMAP.md).
 - **Easy to use**: a short welcome on first run (language, roles, how tracking works), **level chips** in the
   Library to hide Basic, Intermediate, Advanced or Expert, and level headings you tap to **fold** (both remembered on the device), a **list / grid** switch in
   the Library (grid cards show the photo, the YouTube frame if thumbnails are on, or a generated icon; remembered), a quick **+ Log** button, minute presets and *Same as last time* in the log, empty states that say what to do

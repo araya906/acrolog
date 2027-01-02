@@ -3,7 +3,7 @@ import { SEED, CATS, FLOW_TYPES, ROLES, STATUS, LEVELS, GUIDE_BASE, ACROPEDIA_BA
 import { PHOTOS } from "./photos.js";
 import { videoInfo, platformName, shrinkImage } from "./media.js";
 import { all, put, remove, clearAll, exportAll, importAll, getSetting, setSetting } from "./store.js";
-import { today, weekly, streakWeeks, totals, practice, statusOf, statusCounts, suggestions, findUrl, igInfo, tagUrl, cleanHiddenLevels, toggleLevel, splitByLevel, levelGroups, LIB_KINDS, cleanLibFilter, libFilterForTab, libKindMatch, newFor, nextFigures } from "./stats.js";
+import { today, weekly, streakWeeks, totals, practice, statusOf, statusCounts, suggestions, findUrl, igInfo, tagUrl, cleanHiddenLevels, toggleLevel, splitByLevel, levelGroups, LIB_KINDS, cleanLibFilter, libFilterForTab, libKindMatch, newFor, nextFigures, stepChoices, stepGaps } from "./stats.js";
 import { SNAP_KEY, encodeSnap, decodeSnap, snapFromText, buildSnap, validateSnap, together, compare, sameName, crewOn } from "./social.js";
 import { syncConfigured, syncUrl, pushSnap, pullSnaps, deleteSnap, newKey, sidFor } from "./sync.js";
 import { toItem, itemId, fetchCommunity, publishFlow, unpublishFlow, reportFlow } from "./community.js";
@@ -2118,8 +2118,22 @@ function videoHtml(it) {
   </div>`;
 }
 
+// The flow editor's step picker (roadmap §9b): the figures your other flows go to from the last step come first
+// (*After Star*), then all figures. A step no other flow reaches from the one before gets a note, never a block.
+const stepGraph = () => flows().map((fl) => ({ id: fl.id, steps: stepsOf(fl) }));
+
+function stepOptions(e) {
+  const last = e.steps[e.steps.length - 1];
+  const { next, rest } = stepChoices(last, stepGraph(), sortItems(figs()).map((i) => i.id), e.id);
+  if (!next.length) return itemOptions("", ["fig"]);
+  const opts = (ids) => ids.map((id) => opt(id, nm(S.items.get(id)), "")).join("");
+  return `<optgroup data-next label="${esc(t("step_next", { x: nm(S.items.get(last)) }))}">${opts(next)}</optgroup>
+    <optgroup label="${esc(t("step_rest"))}">${opts(rest)}</optgroup>`;
+}
+
 function editorSheet(e) {
   const flow = e.kind === "flow";
+  const gaps = new Set(flow ? stepGaps(e.steps, stepGraph(), e.id) : []);
   return sheetTop(t(e.isNew ? (flow ? "new_flow" : "new_fig") : "edit")) + `
     <label><span>${esc(t("name"))}</span><input id="e-name" value="${esc(e.name ? nm(e) : "")}" autocomplete="off"></label>
     ${flow ? `<label><span>${esc(t("type"))}</span><select id="e-type">${FLOW_TYPES.map((x) => opt(x, t("ft_" + x), e.type)).join("")}</select></label>`
@@ -2132,8 +2146,9 @@ function editorSheet(e) {
       <ol class="edit-steps">${e.steps.map((id, i) => { const name = nm(S.items.get(id)); return `<li><span>${esc(name)}</span>
         <button type="button" class="x" data-act="step-move" data-i="${i}" data-d="-1" aria-label="${esc(t("step_up", { name }))}" ${i ? "" : "disabled"}>↑</button>
         <button type="button" class="x" data-act="step-move" data-i="${i}" data-d="1" aria-label="${esc(t("step_down", { name }))}" ${i < e.steps.length - 1 ? "" : "disabled"}>↓</button>
-        <button type="button" class="x" data-act="step-del" data-i="${i}" aria-label="${esc(t("step_del", { name }))}">×</button></li>`; }).join("")}</ol>
-      <div class="inline"><select id="e-add" aria-label="${esc(t("pick_step"))}">${itemOptions("", ["fig"])}</select>
+        <button type="button" class="x" data-act="step-del" data-i="${i}" aria-label="${esc(t("step_del", { name }))}">×</button>
+        ${gaps.has(i) ? `<small class="hint step-gap">${esc(t("step_gap", { a: nm(S.items.get(e.steps[i - 1])), b: name }))}</small>` : ""}</li>`; }).join("")}</ol>
+      <div class="inline"><select id="e-add" aria-label="${esc(t("pick_step"))}">${stepOptions(e)}</select>
         <button type="button" class="btn small" data-act="step-add">${esc(t("add"))}</button></div></fieldset>` : ""}
     <fieldset><legend>${esc(t("my_media"))}</legend>
       ${e.newPhoto ? `<img class="e-preview" src="${esc(e.newPhotoUrl)}" alt="">` : ""}
@@ -2813,10 +2828,11 @@ async function onClick(e) {
     case "save-item": return saveItem();
     case "step-add": {
       const e2 = readEditor();
-      e2.steps.push($("#e-add").value);
       const keep = $("#e-add").value;
+      e2.steps.push(keep);
       renderSheet();
-      $("#e-add").value = keep;
+      // With known next figures the first one is already picked; otherwise keep the last choice, as before.
+      if (!$("#e-add optgroup[data-next]")) $("#e-add").value = keep;
       return;
     }
     case "step-move": {
