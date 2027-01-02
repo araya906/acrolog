@@ -189,6 +189,12 @@ export function nextFigures(id, flows, isFig = () => true) {
   return [...out].map(([to, via]) => ({ id: to, via })).sort((a, b) => b.via.length - a.via.length);
 }
 
+// Two-level tree of figures (roadmap §9c): the figures that follow `id` (as nextFigures), each with the figures that
+// follow it in turn. Going back to `id` is left out of the second level, so the tree never loops to its root.
+export function figureTree(id, flows, isFig = () => true) {
+  return nextFigures(id, flows, isFig).map((n) => ({ ...n, next: nextFigures(n.id, flows, isFig).filter((m) => m.id !== id) }));
+}
+
 // Flow editor step picker (roadmap §9b): the figure ids known to follow `last` in the other flows (most-taught first),
 // then every other figure in the given order. `skip` is the flow being edited, so it never suggests its own moves.
 export function stepChoices(last, flows, allIds, skip = "") {

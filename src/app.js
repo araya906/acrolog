@@ -3,7 +3,7 @@ import { SEED, CATS, FLOW_TYPES, ROLES, STATUS, LEVELS, GUIDE_BASE, ACROPEDIA_BA
 import { PHOTOS } from "./photos.js";
 import { videoInfo, platformName, shrinkImage } from "./media.js";
 import { all, put, remove, clearAll, exportAll, importAll, getSetting, setSetting } from "./store.js";
-import { today, weekly, streakWeeks, totals, practice, statusOf, statusCounts, suggestions, findUrl, igInfo, tagUrl, cleanHiddenLevels, toggleLevel, splitByLevel, levelGroups, LIB_KINDS, cleanLibFilter, libFilterForTab, libKindMatch, newFor, nextFigures, stepChoices, stepGaps } from "./stats.js";
+import { today, weekly, streakWeeks, totals, practice, statusOf, statusCounts, suggestions, findUrl, igInfo, tagUrl, cleanHiddenLevels, toggleLevel, splitByLevel, levelGroups, LIB_KINDS, cleanLibFilter, libFilterForTab, libKindMatch, newFor, nextFigures, figureTree, stepChoices, stepGaps } from "./stats.js";
 import { SNAP_KEY, encodeSnap, decodeSnap, snapFromText, buildSnap, validateSnap, together, compare, sameName, crewOn } from "./social.js";
 import { syncConfigured, syncUrl, pushSnap, pullSnaps, deleteSnap, newKey, sidFor } from "./sync.js";
 import { toItem, itemId, fetchCommunity, publishFlow, unpublishFlow, reportFlow } from "./community.js";
@@ -816,17 +816,28 @@ function itemSheet(it) {
     </div>`}`;
 }
 
-// A tree of figures (roadmap §9a): in a figure's sheet, the figures your flows go to from it (built-in, your own,
-// tracked community and group flows), each with its status and the flows that teach the move.
+// A tree of figures (roadmap §9a, §9c): in a figure's sheet, the figures your flows go to from it (built-in, your own,
+// tracked community and group flows), each with its status and the flows that teach the move. *Tree* shows a second
+// level (what follows each of those) as nested lists; the choice is remembered on the device.
+const TREE_KIDS = 5; // second-level figures shown per branch before "+n more"
 function treeHtml(it) {
   if (it.kind !== "fig") return "";
   const figIds = new Set(figs().map((f) => f.id));
-  const next = nextFigures(it.id, flows().map((fl) => ({ id: fl.id, steps: stepsOf(fl) })), (id) => figIds.has(id));
-  const flowLink = (id) => `<button type="button" class="link" data-act="open" data-id="${esc(id)}">${esc(nm(S.items.get(id)))}</button>`;
-  const via = (ids) => `<span class="hint">${esc(t("tree_via"))} ${ids.slice(0, 3).map(flowLink).join(", ")}${ids.length > 3 ? " " + esc(t("tree_more", { n: ids.length - 3 })) : ""}</span>`;
-  const list = next.length ? `<ul class="tree-list">${next.map((n) => `<li><button type="button" class="link" data-act="open" data-id="${esc(n.id)}">${esc(nm(S.items.get(n.id)))}</button> ${pill(st(n.id))}
-      ${via(n.via)}</li>`).join("")}</ul>` : `<p class="hint">${esc(t("tree_none"))}</p>`;
-  return `<h3>${esc(t("tree_title"))}</h3>${list}
+  const tree = figureTree(it.id, flows().map((fl) => ({ id: fl.id, steps: stepsOf(fl) })), (id) => figIds.has(id));
+  const asTree = getSetting("treeView", "list") === "tree";
+  const openLink = (id) => `<button type="button" class="link" data-act="open" data-id="${esc(id)}">${esc(nm(S.items.get(id)))}</button>`;
+  const via = (ids) => `<span class="hint">${esc(t("tree_via"))} ${ids.slice(0, 3).map(openLink).join(", ")}${ids.length > 3 ? " " + esc(t("tree_more", { n: ids.length - 3 })) : ""}</span>`;
+  const kids = (n) => {
+    if (!n.next.length) return `<p class="hint tree-end">${esc(t("tree_leaf"))}</p>`;
+    const more = n.next.length - TREE_KIDS;
+    return `<ul class="tree-kids">${n.next.slice(0, TREE_KIDS).map((m) => `<li>${openLink(m.id)} ${pill(st(m.id))}</li>`).join("")}
+      ${more > 0 ? `<li class="hint">${esc(t("tree_more", { n: more }))}</li>` : ""}</ul>`;
+  };
+  const list = tree.length ? `<ul class="tree-list${asTree ? " tree-deep" : ""}">${tree.map((n) => `<li>${openLink(n.id)} ${pill(st(n.id))}
+      ${via(n.via)}${asTree ? kids(n) : ""}</li>`).join("")}</ul>` : `<p class="hint">${esc(t("tree_none"))}</p>`;
+  const tog = tree.length ? `<div class="seg2" role="group" aria-label="${esc(t("tree_show"))}">${["list", "tree"].map((v) =>
+    `<button type="button" class="btn small" data-act="tree-view" data-v="${v}" aria-pressed="${(v === "tree") === asTree}">${esc(t("tree_" + v))}</button>`).join("")}</div>` : "";
+  return `<div class="tree-head"><h3>${esc(t("tree_title"))}</h3>${tog}</div>${asTree && tree.length ? `<p class="hint">${esc(t("tree_hint", { x: nm(it) }))}</p>` : ""}${list}
     <div class="row"><button type="button" class="btn small ghost" data-act="tree-new" data-id="${esc(it.id)}">${esc(t("tree_new"))}</button></div>`;
 }
 
@@ -2800,6 +2811,11 @@ async function onClick(e) {
     }
     case "new-any":
       return openSheet({ type: "new" });
+    case "tree-view": {
+      setSetting("treeView", b.dataset.v === "tree" ? "tree" : "list");
+      renderSheet();
+      return $(`[data-act="tree-view"][data-v="${b.dataset.v === "tree" ? "tree" : "list"}"]`)?.focus({ preventScroll: true });
+    }
     case "tree-new":
       // A transition that starts at this figure (roadmap §9a): the person adds where it goes.
       return S.items.get(id)?.kind === "fig" ? openSheet({ type: "edit", item: newItem("flow", { type: "transition", steps: [id] }) }) : undefined;

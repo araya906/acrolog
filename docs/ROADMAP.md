@@ -1,3 +1,7 @@
+**Status (2027-01-02):** steps 1–3 of 4 built. Steps: (a) *Next from here* in every figure's sheet; (b) the flow
+editor's step picker offers the known next figures first and notes a step with no known way from the previous one;
+(c) a small two-level tree view in the same sheet; (d) hand-written `next` edges in `src/catalog.js` (to be written
+by hand and reviewed by the owner: no invented moves).
 # AcroLog roadmap
 
 Ideas that need more than one nightly change. Same rules as the rest of the app: offline first, no accounts, no
@@ -221,6 +225,12 @@ most-taught first, and the first one is already picked; then *All figures*. When
 the picker is the plain list as before. A step that none of those flows reaches from the one before (e.g. Star →
 Whale) gets a note under it, *No known transition Star → Whale in your flows yet. Add one in between?*; repeated
 figures are not flagged, and saving is never blocked. Helpers `stepChoices` and `stepGaps` in `src/stats.js`, tests in
+`server/test/tree.test.mjs`. No Worker change.
+
+Built in (c): *Next from here* has a **List · Tree** switch (remembered on the device). *Tree* shows each next figure
+with, under it, the figures your flows go to after that one (two moves deep, drawn as nested lists with plain CSS
+lines, no canvas), up to five per branch then *+n more*; moves back to the sheet's own figure are left out so the
+tree never loops, and a branch with nothing known after it says so. Helper `figureTree` in `src/stats.js`, tests in
 `server/test/tree.test.mjs`. No Worker change.
 
 **Goal.** From one figure, show the figures that make sense next (and how to get there), so that from *star* you are

@@ -2,7 +2,7 @@
 // node --test test/tree.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { nextFigures, stepChoices, stepGaps } from "../../src/stats.js";
+import { nextFigures, figureTree, stepChoices, stepGaps } from "../../src/stats.js";
 import { FLOWS, FIG_IDS } from "../../src/catalog.js";
 
 test("nextFigures lists the figures that follow, with the flows that teach each move", () => {
@@ -81,4 +81,30 @@ test("in the built-in catalog, Front bird suggests Throne and Star → Whale is 
   assert.equal(next.length + rest.length, ids.length);
   assert.deepEqual(stepGaps(["star", "whale"], FLOWS), [1]);
   assert.deepEqual(stepGaps(["front-bird", "throne"], FLOWS), []);
+});
+
+test("figureTree adds a second level and never loops back to the root", () => {
+  const flows = [
+    { id: "f1", steps: ["star", "throne", "whale"] },
+    { id: "f2", steps: ["star", "throne", "star"] },
+    { id: "f3", steps: ["star", "bird", "throne", "bird"] }
+  ];
+  assert.deepEqual(figureTree("star", flows), [
+    { id: "throne", via: ["f1", "f2"], next: [{ id: "whale", via: ["f1"] }, { id: "bird", via: ["f3"] }] },
+    { id: "bird", via: ["f3"], next: [{ id: "throne", via: ["f3"] }] }
+  ]);
+  assert.deepEqual(figureTree("whale", flows), []);
+  assert.deepEqual(figureTree("star", null), []);
+  const isFig = (id) => id !== "whale";
+  assert.deepEqual(figureTree("star", flows, isFig)[0].next, [{ id: "bird", via: ["f3"] }]);
+});
+
+test("figureTree on the built-in flows: every node is a built-in figure, no root in the second level", () => {
+  const figs = new Set(FIG_IDS);
+  for (const id of FIG_IDS) {
+    for (const n of figureTree(id, FLOWS, (x) => figs.has(x))) {
+      assert.ok(figs.has(n.id) && n.id !== id);
+      for (const m of n.next) assert.ok(figs.has(m.id) && m.id !== id && m.id !== n.id && m.via.length > 0);
+    }
+  }
 });
